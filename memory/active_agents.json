@@ -1,9 +1,0 @@
-{
-  "TradingProcessorAgent": {
-    "name": "TradingProcessorAgent",
-    "type": "background_processor",
-    "status": "active",
-    "registered_at": "2026-09-19 17:21:17",
-    "config": {}
-  }
-}

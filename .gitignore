@@ -18,7 +18,10 @@ screenshot_result.txt
 
 # ── Personal data the assistant accumulates about you ─────────────────────────
 memory/long_term.json
+memory/*.json
 memory/*.db
+desktop/*.txt
+desktop/*.md
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/

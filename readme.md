@@ -1,9 +1,7 @@
-# ⚙️ MARK LIII (53)
-### The Ultimate Cross-Platform Personal AI Assistant — By FatihMakes
+# ⚙️ JARVIS Automation Engine
+### Autonomous AI Assistant & Driverless PC Control Suite — By Nihar Sahu
 
-> 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/@FatihMakes)**
-
-A real-time voice AI that can hear, see, understand, and control your computer — on any OS. Supports Windows, macOS, and Linux. Built on the Gemini Live API for native audio streaming, delivering zero subscriptions and total digital autonomy.
+A real-time voice and automation AI that can hear, see, understand, and control your computer — on any OS. Supports Windows, macOS, and Linux. Built for native OS automation, real-time telemetry, and complete digital autonomy.
 
 ---
 
@@ -202,8 +200,8 @@ It is held in memory only, deliberately: writing it to disk would make a fresh l
 ## ⚡ Quick Start
 
 ```bash
-git clone https://github.com/FatihMakes/Mark-LIII.git
-cd Mark-LIII
+git clone https://github.com/niharrrsahu/jarvis-automation.git
+cd jarvis-automation
 python setup.py        # installs deps for YOUR OS + the browser automation engine
 python main.py
 ```
@@ -276,19 +274,14 @@ Mark LIII/
 
 ---
 
-## ⚠️ License
+## 👤 Author & Architecture
 
-Personal and non-commercial use only.
-Licensed under **[Creative Commons BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**.
+Developed and architected by **Nihar Sahu** ([@niharrrsahu](https://github.com/niharrrsahu)).
+
+⭐ **Star the repository to support development.**
 
 ---
 
-## 👤 Connect with the Creator
+## 📄 License
 
-Engineered by a developer building a real-world JARVIS-style assistant.
-⭐ **Star the repository to support the journey to Mark 100.**
-
-| Platform | Link |
-| --- | --- |
-| YouTube | [@FatihMakes](https://www.youtube.com/@FatihMakes) |
-| Instagram | [@fatihmakes](https://www.instagram.com/fatihmakes) |
+Licensed under the **MIT License**. See `LICENSE` for details.
