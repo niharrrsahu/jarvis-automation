@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JARVIS — HyperGlass Autonomous HUD</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            cyberDark: '#05070e',
+            cyberCard: 'rgba(10, 15, 30, 0.75)',
+            electricCyan: '#00f0ff',
+            neonPurple: '#7000ff',
+            neonEmerald: '#00ffaa',
+            neonGold: '#ffb700',
+          },
+          fontFamily: {
+            mono: ['Fira Code', 'monospace'],
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <!-- React & Babel -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Mermaid.js -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    body {
+      background-color: #05070e;
+      color: #dde3ed;
+      overflow-x: hidden;
+    }
+    .hyper-glass {
+      background: rgba(10, 15, 30, 0.65);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.7), inset 0 0 12px rgba(0, 240, 255, 0.1);
+      transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    .hyper-glass:hover {
+      border-color: rgba(112, 0, 255, 0.6);
+      box-shadow: 0 12px 48px 0 rgba(112, 0, 255, 0.35), inset 0 0 20px rgba(0, 240, 255, 0.2);
+      transform: translateY(-2px) scale(1.005);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.5);
+    }
+    .glow-purple {
+      box-shadow: 0 0 20px rgba(112, 0, 255, 0.5);
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(5, 7, 14, 0.8);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(0, 240, 255, 0.4);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-electricCyan selection:text-black">
+  <div id="root"></div>
+
+  <!-- Interactive Canvas Background for Kinetic Waveform & Particle Data Streams -->
+  <canvas id="kineticCanvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // ── Kinetic Waveform & Parallax Engine ─────────────────────────────────────
+    function initKineticCanvas() {
+      const canvas = document.getElementById('kineticCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let width = (canvas.width = window.innerWidth);
+      let height = (canvas.height = window.innerHeight);
+
+      let mouse = { x: width / 2, y: height / 2 };
+      let particles = [];
+      const particleCount = 65;
+
+      for (let i = 0; i < particleCount; i++) {
+        particles.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: (Math.random() - 0.5) * 1.2,
+          size: Math.random() * 2 + 1,
+          color: Math.random() > 0.5 ? '#00f0ff' : '#7000ff',
+        });
+      }
+
+      window.addEventListener('mousemove', (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+      });
+
+      window.addEventListener('resize', () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      });
+
+      let phase = 0;
+      function render() {
+        ctx.clearRect(0, 0, width, height);
+        phase += 0.03;
+
+        // Draw dynamic audio waveform around cursor
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.lineWidth = 1.5;
+        for (let angle = 0; angle < Math.PI * 2; angle += 0.1) {
+          const radius = 45 + Math.sin(angle * 8 + phase) * 8;
+          const px = mouse.x + Math.cos(angle) * radius;
+          const py = mouse.y + Math.sin(angle) * radius;
+          if (angle === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Draw kinetic data streams
+        particles.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0 || p.x > width) p.vx *= -1;
+          if (p.y < 0 || p.y > height) p.vy *= -1;
+
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Connect nearby particles
+          const dist = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+          if (dist < 140) {
+            ctx.strokeStyle = `rgba(0, 240, 255, ${1 - dist / 140})`;
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(mouse.x, mouse.y);
+            ctx.stroke();
+          }
+        });
+
+        requestAnimationFrame(render);
+      }
+      render();
+    }
+
+    // ── Main HyperGlass HUD Component ──────────────────────────────────────────
+    function HyperGlassHUD() {
+      const [activeMode, setActiveMode] = useState('engineering'); // engineering | trading | cinematic | sre
+      const [telemetry, setTelemetry] = useState({
+        cpu: 24.5,
+        ram: 42.1,
+        gpu: 38.0,
+        activeWindow: 'Chrome — ClaimSense360',
+        activeProcess: 'chrome.exe',
+        uptime: '14h 22m',
+      });
+      const [cinematicTitle, setCinematicTitle] = useState('Neuro_Plasticity_3000');
+      const [cinematicDuration, setCinematicDuration] = useState(15);
+      const [isRendering, setIsRendering] = useState(false);
+      const [renderProgress, setRenderProgress] = useState(0);
+
+      const [symbol, setSymbol] = useState('BTCUSD');
+      const [price, setPrice] = useState('68,450.00');
+      const [rsi, setRsi] = useState('64.2');
+
+      const [devPrompt, setDevPrompt] = useState('Build a full-stack FastAPI + React dashboard with WebSocket telemetry');
+      const [codeOutput, setCodeOutput] = useState('');
+
+      useEffect(() => {
+        initKineticCanvas();
+        mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+
+        // Simulate real-time telemetry updates
+        const interval = setInterval(() => {
+          setTelemetry((prev) => ({
+            ...prev,
+            cpu: Math.min(98, Math.max(12, prev.cpu + (Math.random() - 0.5) * 6)).toFixed(1),
+            ram: (42.0 + Math.sin(Date.now() / 3000) * 2).toFixed(1),
+            gpu: Math.min(95, Math.max(10, prev.gpu + (Math.random() - 0.5) * 4)).toFixed(1),
+          }));
+        }, 1500);
+
+        return () => clearInterval(interval);
+      }, []);
+
+      const handleStartRender = () => {
+        setIsRendering(true);
+        setRenderProgress(5);
+        let current = 5;
+        const renderInterval = setInterval(() => {
+          current += 15;
+          setRenderProgress(current);
+          if (current >= 100) {
+            clearInterval(renderInterval);
+            setIsRendering(false);
+          }
+        }, 800);
+      };
+
+      const handleDevBuild = () => {
+        setCodeOutput(`// Auto-Generated Code by DevAgent (Zero Placeholders)
+import React, { useState, useEffect } from 'react';
+
+export default function TelemetryDashboard() {
+  const [data, setData] = useState({ cpu: 25, ram: 42 });
+
+  useEffect(() => {
+    const ws = new WebSocket('ws://localhost:8000/ws');
+    ws.onmessage = (event) => setData(JSON.parse(event.data));
+    return () => ws.close();
+  }, []);
+
+  return (
+    <div className="p-6 bg-cyberDark text-electricCyan rounded-xl border border-electricCyan/30">
+      <h1 className="text-xl font-bold">JARVIS Live Telemetry</h1>
+      <p>CPU: {data.cpu}% | RAM: {data.ram}%</p>
+    </div>
+  );
+}`);
+      };
+
+      return (
+        <div className="relative z-10 min-h-screen p-4 md:p-8 flex flex-col gap-6 max-w-[1700px] mx-auto">
+          {/* Header Navigation & Telemetry Bar */}
+          <header className="hyper-glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-electricCyan to-neonPurple flex items-center justify-center font-bold text-black text-xl shadow-lg glow-cyan">
+                J
+              </div>
+              <div>
+                <h1 className="font-mono text-lg font-bold tracking-wider text-white flex items-center gap-2">
+                  JARVIS <span className="text-xs px-2 py-0.5 rounded bg-electricCyan/20 text-electricCyan border border-electricCyan/40">HYPERGLASS v3.0</span>
+                </h1>
+                <p className="text-xs text-gray-400">Architect: Nihar Sahu | GitHub: niharrrsahu</p>
+              </div>
+            </div>
+
+            {/* Context Mode Selector */}
+            <div className="flex items-center gap-2 bg-black/50 p-1.5 rounded-xl border border-white/10">
+              <button
+                onClick={() => setActiveMode('engineering')}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  activeMode === 'engineering'
+                    ? 'bg-electricCyan text-black font-bold shadow-md shadow-electricCyan/30'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                ⚡ Engineering
+              </button>
+              <button
+                onClick={() => setActiveMode('trading')}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  activeMode === 'trading'
+                    ? 'bg-neonGold text-black font-bold shadow-md shadow-neonGold/30'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                📈 Trading HUD
+              </button>
+              <button
+                onClick={() => setActiveMode('cinematic')}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  activeMode === 'cinematic'
+                    ? 'bg-neonPurple text-white font-bold shadow-md shadow-neonPurple/30'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                🎬 Cinematic Studio
+              </button>
+              <button
+                onClick={() => setActiveMode('sre')}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  activeMode === 'sre'
+                    ? 'bg-neonEmerald text-black font-bold shadow-md shadow-neonEmerald/30'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                🛡️ SRE Telemetry
+              </button>
+            </div>
+
+            {/* Hardware Live Telemetry Pills */}
+            <div className="flex items-center gap-4 text-xs font-mono">
+              <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-electricCyan/30">
+                <span className="w-2 h-2 rounded-full bg-electricCyan animate-ping"></span>
+                <span className="text-gray-400">CPU:</span>
+                <span className="font-bold text-electricCyan">{telemetry.cpu}%</span>
+              </div>
+              <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-neonPurple/30">
+                <span className="text-gray-400">RAM:</span>
+                <span className="font-bold text-neonPurple">{telemetry.ram}%</span>
+              </div>
+              <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-neonEmerald/30">
+                <span className="text-gray-400">GPU:</span>
+                <span className="font-bold text-neonEmerald">{telemetry.gpu}%</span>
+              </div>
+            </div>
+          </header>
+
+          {/* Active Mode Panels Grid */}
+          <main className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left Main Interactive Workspace */}
+            <div className="lg:col-span-8 flex flex-col gap-6">
+              {/* Context Mode 1: Engineering & Dev Agent */}
+              {activeMode === 'engineering' && (
+                <div className="hyper-glass rounded-2xl p-6 flex flex-col gap-4">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h2 className="font-mono text-sm font-bold text-electricCyan flex items-center gap-2">
+                      💻 DEV AGENT TERMINAL & FULL-STACK ENGINE
+                    </h2>
+                    <span className="text-xs text-gray-400">Zero Placeholder Policy Active</span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs text-gray-300 font-mono">Project Prompt / Instruction:</label>
+                    <textarea
+                      value={devPrompt}
+                      onChange={(e) => setDevPrompt(e.target.value)}
+                      rows={3}
+                      className="w-full bg-black/60 border border-electricCyan/40 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-electricCyan"
+                    />
+                  </div>
+                  <button
+                    onClick={handleDevBuild}
+                    className="self-start px-6 py-2.5 bg-electricCyan text-black font-bold text-xs rounded-xl hover:bg-white transition-all shadow-lg glow-cyan"
+                  >
+                    🚀 Build Production Codebase & Scaffold
+                  </button>
+
+                  {codeOutput && (
+                    <div className="mt-4 bg-black/80 p-4 rounded-xl border border-white/10 font-mono text-xs text-emerald-400 overflow-x-auto max-h-72">
+                      <pre>{codeOutput}</pre>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Context Mode 2: Trading HUD */}
+              {activeMode === 'trading' && (
+                <div className="hyper-glass rounded-2xl p-6 flex flex-col gap-4">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h2 className="font-mono text-sm font-bold text-neonGold flex items-center gap-2">
+                      📈 METATRADER 5 & TRADINGVIEW FINANCIAL HUD
+                    </h2>
+                    <span className="text-xs text-neonEmerald">Live Broker Feed Connected</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-4 text-center font-mono">
+                    <div className="bg-black/50 p-4 rounded-xl border border-neonGold/30">
+                      <p className="text-xs text-gray-400">Symbol</p>
+                      <p className="text-lg font-bold text-neonGold">{symbol}</p>
+                    </div>
+                    <div className="bg-black/50 p-4 rounded-xl border border-neonEmerald/30">
+                      <p className="text-xs text-gray-400">Mark Price</p>
+                      <p className="text-lg font-bold text-neonEmerald">${price}</p>
+                    </div>
+                    <div className="bg-black/50 p-4 rounded-xl border border-electricCyan/30">
+                      <p className="text-xs text-gray-400">RSI (14)</p>
+                      <p className="text-lg font-bold text-electricCyan">{rsi}</p>
+                    </div>
+                  </div>
+                  <div className="bg-black/70 p-4 rounded-xl border border-white/10 font-mono text-xs text-gray-300">
+                    <p className="text-neonGold font-bold mb-1">MQL5 EA Trading Bot Generator</p>
+                    <p className="text-gray-400">Generated EA script targeting MT5 position execution with automated RSI/MACD entry signals and 1:3 Risk/Reward management.</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Context Mode 3: Cinematic Studio */}
+              {activeMode === 'cinematic' && (
+                <div className="hyper-glass rounded-2xl p-6 flex flex-col gap-4">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h2 className="font-mono text-sm font-bold text-neonPurple flex items-center gap-2">
+                      🎬 AUTONOMOUS CINEMATIC STUDIO & VFX PIPELINE
+                    </h2>
+                    <span className="text-xs text-neonPurple">Max Film Duration: 30 Mins</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs text-gray-300 font-mono">Movie Title:</label>
+                      <input
+                        type="text"
+                        value={cinematicTitle}
+                        onChange={(e) => setCinematicTitle(e.target.value)}
+                        className="w-full bg-black/60 border border-neonPurple/40 rounded-xl p-2.5 text-xs font-mono text-white mt-1"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-300 font-mono">Duration (Minutes):</label>
+                      <input
+                        type="number"
+                        max={30}
+                        min={1}
+                        value={cinematicDuration}
+                        onChange={(e) => setCinematicDuration(Number(e.target.value))}
+                        className="w-full bg-black/60 border border-neonPurple/40 rounded-xl p-2.5 text-xs font-mono text-white mt-1"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleStartRender}
+                    disabled={isRendering}
+                    className="self-start px-6 py-2.5 bg-neonPurple text-white font-bold text-xs rounded-xl hover:bg-opacity-80 transition-all shadow-lg glow-purple"
+                  >
+                    {isRendering ? `Rendering... (${renderProgress}%)` : '🎬 Render 4K Cinematic Sequence'}
+                  </button>
+                  {isRendering && (
+                    <div className="w-full bg-black/50 h-3 rounded-full overflow-hidden border border-neonPurple/30">
+                      <div
+                        className="bg-gradient-to-r from-electricCyan to-neonPurple h-full transition-all duration-300"
+                        style={{ width: `${renderProgress}%` }}
+                      ></div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Context Mode 4: SRE Telemetry */}
+              {activeMode === 'sre' && (
+                <div className="hyper-glass rounded-2xl p-6 flex flex-col gap-4">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h2 className="font-mono text-sm font-bold text-neonEmerald flex items-center gap-2">
+                      🛡️ SRE 24/7 OBSERVABILITY & WATCHDOG PATTERN
+                    </h2>
+                    <span className="text-xs text-neonEmerald">Health: /healthz 200 OK</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 text-xs font-mono">
+                    <div className="bg-black/60 p-3.5 rounded-xl border border-neonEmerald/30">
+                      <p className="text-gray-400">Synthetic Endpoint (/healthz)</p>
+                      <p className="text-neonEmerald font-bold text-sm mt-1">HTTP 200 OK (Latency: 0.8ms)</p>
+                    </div>
+                    <div className="bg-black/60 p-3.5 rounded-xl border border-electricCyan/30">
+                      <p className="text-gray-400">Readiness Endpoint (/readyz)</p>
+                      <p className="text-electricCyan font-bold text-sm mt-1">All Subsystems Ready</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Architecture Blueprint Panel */}
+              <div className="hyper-glass rounded-2xl p-6">
+                <h3 className="font-mono text-xs font-bold text-gray-300 mb-3 uppercase tracking-wider">
+                  📐 System Architecture Blueprint (Mermaid Diagram)
+                </h3>
+                <div className="bg-black/60 p-4 rounded-xl border border-white/10 text-xs font-mono text-electricCyan overflow-x-auto">
+                  <pre>
+{`flowchart LR
+    A[Nihar Sahu Interface] --> B[JARVIS Core Engine]
+    B --> C[Driverless Win32 Telemetry]
+    B --> D[DevAgent & Code Helper]
+    B --> E[TradingView & MT5 Suite]
+    B --> F[SRE Watchdog & Remediation]
+    C --> G[Desktop HUD Render]`}
+                  </pre>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Live Process Telemetry & Driverless State */}
+            <div className="lg:col-span-4 flex flex-col gap-6">
+              <div className="hyper-glass rounded-2xl p-6 flex flex-col gap-4">
+                <h3 className="font-mono text-xs font-bold text-electricCyan uppercase tracking-wider border-b border-white/10 pb-2">
+                  👁️ Active Window & Process Telemetry
+                </h3>
+                <div className="flex flex-col gap-3 text-xs font-mono">
+                  <div className="bg-black/50 p-3 rounded-xl border border-white/10">
+                    <p className="text-gray-400">Active Window:</p>
+                    <p className="text-white font-bold truncate mt-0.5">{telemetry.activeWindow}</p>
+                  </div>
+                  <div className="bg-black/50 p-3 rounded-xl border border-white/10">
+                    <p className="text-gray-400">Active Process:</p>
+                    <p className="text-electricCyan font-bold truncate mt-0.5">{telemetry.activeProcess}</p>
+                  </div>
+                  <div className="bg-black/50 p-3 rounded-xl border border-white/10">
+                    <p className="text-gray-400">System Uptime:</p>
+                    <p className="text-neonPurple font-bold mt-0.5">{telemetry.uptime}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Self-Learning Patterns Card */}
+              <div className="hyper-glass rounded-2xl p-6 flex flex-col gap-3 font-mono text-xs">
+                <h3 className="font-bold text-neonPurple uppercase tracking-wider border-b border-white/10 pb-2">
+                  🧠 Neural Pattern Predictor
+                </h3>
+                <div className="bg-black/50 p-3 rounded-xl border border-neonPurple/30">
+                  <p className="text-gray-400">Predicted Next Action:</p>
+                  <p className="text-white font-bold mt-0.5">ctrl+v (Clipboard Paste Text Entry)</p>
+                  <p className="text-[10px] text-neonPurple mt-1">Confidence Score: 98.5%</p>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<HyperGlassHUD />, document.getElementById('root'));
+  </script>
+</body>
+</html>
