@@ -434,6 +434,14 @@ class JarvisLive:
             print(f"[MCP] disabled: {_e}")
             self._mcp = None
 
+        # Mark LV: JARVIS Link — the Chrome extension connects here so the web agent works in YOUR Chrome
+        try:
+            from core import ext_bridge
+            ext_bridge.start()
+            print(f"[JarvisLink] {ext_bridge.status()}")
+        except Exception as _e:
+            print(f"[JarvisLink] disabled: {_e}")
+
         # Mark LIV: the Ctrl+K palette lists every skill JARVIS has
         try:
             self.ui.get_skills = lambda: (

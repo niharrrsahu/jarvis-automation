@@ -9,7 +9,8 @@ How it is different from a plain "open URL" skill:
   * It plans and acts in a loop: goto, click, type, choose, press a key, scroll, go back.
   * It runs in the background: JARVIS keeps talking, every step appears on the HUD's ACTIVITY TIMELINE,
     and JARVIS says the result out loud when it finishes. "Stop the web agent" stops it at once.
-  * Your Chrome window, your own JARVIS profile: sites you sign in to stay signed in next time.
+  * With the "JARVIS Link" extension (chrome_extension/) it works in YOUR Chrome with your own logins, in a
+    tab group named JARVIS. Without it, it uses a separate JARVIS Chrome profile (sign in there once).
 
 Hard safety rules (enforced in code, not left to the model):
   * It never types into password / OTP / PIN / card / CVV / secret / API-key boxes. It pauses and asks
@@ -20,6 +21,7 @@ Hard safety rules (enforced in code, not left to the model):
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import subprocess
@@ -176,50 +178,194 @@ def _ask_model(run: _Run, snap: dict) -> dict:
     return d
 
 
+# ── two ways to drive Chrome ─────────────────────────────────────────────────
+# ExtPage: the "JARVIS Link" extension inside YOUR Chrome (your logins), preferred when it is connected.
+# PwPage:  JARVIS's own Chrome profile over the debugging port (fallback when the extension is not installed).
+class ExtPage:
+    kind = "your Chrome (JARVIS Link)"
+
+    def __init__(self):
+        from core import ext_bridge
+        self.b = ext_bridge
+        self._url = ""
+
+    def _info(self, r):
+        if isinstance(r, dict) and r.get("url"):
+            self._url = r["url"]
+        return r
+
+    @property
+    def url(self) -> str:
+        try:
+            return self._info(self.b.call("info"))["url"]
+        except Exception:
+            return self._url
+
+    def snapshot(self) -> dict:
+        # links that would open a new tab open in the JARVIS tab instead, so the agent never leaves its tab
+        js = "(() => { document.querySelectorAll('a[target]').forEach(a => a.removeAttribute('target')); return (" + \
+             _SNAPSHOT_JS + ")(); })()"
+        snap = self.b.call("eval", {"expr": js})
+        self._url = snap.get("url", self._url)
+        return snap
+
+    def goto(self, url):
+        self._info(self.b.call("open", {"url": url}, timeout=60))
+
+    def click(self, idx):
+        self._info(self.b.call("click", {"index": idx}))
+
+    def type(self, idx, txt, enter):
+        self._info(self.b.call("type", {"index": idx, "text": txt, "enter": bool(enter)}))
+
+    def select(self, idx, label):
+        r = self.b.call("select", {"index": idx, "label": label})
+        if r in ("not a dropdown", "option not found"):
+            raise ValueError(r)
+
+    def press(self, key):
+        self._info(self.b.call("press", {"key": key}))
+
+    def scroll(self, up):
+        self.b.call("scroll", {"up": bool(up)})
+
+    def back(self):
+        self.b.call("back", timeout=30)
+
+    def wait(self, ms):
+        time.sleep(ms / 1000)
+
+    def settle(self):
+        pass
+
+    def close(self):
+        try:
+            self.b.call("release", timeout=5)
+        except Exception:
+            pass
+
+
+class PwPage:
+    kind = "JARVIS's own Chrome profile"
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        pages = [p for p in ctx.pages if not p.url.startswith(("devtools://", "chrome-extension://"))]
+        self.page = pages[-1] if pages else ctx.new_page()
+        self.page.bring_to_front()
+
+    @property
+    def url(self) -> str:
+        return self.page.url
+
+    def snapshot(self) -> dict:
+        return self.page.evaluate(_SNAPSHOT_JS)
+
+    def _loc(self, idx):
+        return self.page.locator(f'[data-jv="{idx}"]').first
+
+    def goto(self, url):
+        self.page.goto(url, wait_until="domcontentloaded", timeout=45000)
+
+    def click(self, idx):
+        loc = self._loc(idx)
+        loc.scroll_into_view_if_needed(timeout=8000)
+        loc.click(timeout=10000)
+
+    def type(self, idx, txt, enter):
+        loc = self._loc(idx)
+        loc.fill(txt, timeout=10000)
+        if enter:
+            loc.press("Enter")
+
+    def select(self, idx, label):
+        self._loc(idx).select_option(label=label, timeout=10000)
+
+    def press(self, key):
+        self.page.keyboard.press(key)
+
+    def scroll(self, up):
+        self.page.mouse.wheel(0, -700 if up else 700)
+
+    def back(self):
+        self.page.go_back(timeout=20000)
+
+    def wait(self, ms):
+        self.page.wait_for_timeout(ms)
+
+    def settle(self):
+        try:
+            self.page.wait_for_load_state("domcontentloaded", timeout=15000)
+        except Exception:
+            pass
+        if self.ctx.pages:
+            self.page = self.ctx.pages[-1]                      # follow a new tab
+
+    def close(self):
+        pass
+
+
+@contextlib.contextmanager
+def open_page():
+    """Your own Chrome through JARVIS Link when the extension is connected; otherwise JARVIS's Chrome profile."""
+    try:
+        from core import ext_bridge
+        if ext_bridge.start() and ext_bridge.wait_connected(3):
+            p = ExtPage()
+            try:
+                yield p
+            finally:
+                p.close()
+            return
+    except ImportError:
+        pass
+    from playwright.sync_api import sync_playwright
+    ensure_chrome()
+    with sync_playwright() as pw:
+        b = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
+        yield PwPage(b.contexts[0])
+
+
 # ── doing one step ────────────────────────────────────────────────────────────
 def _do(page, d: dict, snap: dict) -> str:
     a = (d.get("action") or "").lower()
     idx = d.get("index")
     txt = str(d.get("text") or "")
-    loc = page.locator(f'[data-jv="{idx}"]').first if idx is not None else None
     el = next((e for e in snap["els"] if e["i"] == idx), None) if idx is not None else None
+    if a in ("click", "type", "select") and idx is None:
+        raise ValueError(f"{a} needs an element number")
     if a == "goto":
         url = txt if "://" in txt else "https://" + txt
-        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        page.goto(url)
         return f"opened {url}"
     if a == "click":
-        loc.scroll_into_view_if_needed(timeout=8000)
-        loc.click(timeout=10000)
+        page.click(idx)
         return f"clicked [{idx}] {el['text'] if el else ''}"
     if a == "type":
         if el and _is_secret(el):
             raise PermissionError("secret field")
-        loc.fill(txt, timeout=10000)
-        if d.get("enter"):
-            loc.press("Enter")
+        page.type(idx, txt, d.get("enter"))
         return f"typed '{txt[:40]}' into [{idx}]" + (" + Enter" if d.get("enter") else "")
     if a == "select":
-        loc.select_option(label=txt, timeout=10000)
+        page.select(idx, txt)
         return f"chose '{txt}' in [{idx}]"
     if a == "press":
-        page.keyboard.press(txt or "Enter")
+        page.press(txt or "Enter")
         return f"pressed {txt or 'Enter'}"
     if a == "scroll":
-        page.mouse.wheel(0, -700 if txt.lower().startswith("up") else 700)
+        page.scroll(txt.lower().startswith("up"))
         return "scrolled " + ("up" if txt.lower().startswith("up") else "down")
     if a == "back":
-        page.go_back(timeout=20000)
+        page.back()
         return "went back"
     if a == "wait":
-        page.wait_for_timeout(2000)
+        page.wait(2000)
         return "waited"
     raise ValueError(f"unknown action {a}")
 
 
 # ── the loop (background thread) ─────────────────────────────────────────────
 def _loop(run: _Run, ui, speak) -> None:
-    from playwright.sync_api import sync_playwright
-
     def step(t: str):
         run.history.append(f"{len(run.history) + 1}. {t}")
         _act(ui, "step", run.task_id, t)
@@ -233,15 +379,11 @@ def _loop(run: _Run, ui, speak) -> None:
                   "sentences in their own language.")
 
     try:
-        ensure_chrome()
-        with sync_playwright() as pw:
-            b = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
-            ctx = b.contexts[0]
-            pages = [p for p in ctx.pages if not p.url.startswith(("devtools://", "chrome-extension://"))]
-            page = pages[-1] if pages else ctx.new_page()
-            page.bring_to_front()
+        with open_page() as page:
+            if not run.history:
+                _act(ui, "step", run.task_id, "working in " + page.kind)
             if run.pending and run.pending.get("_confirmed"):        # the user pressed CONFIRM on the HUD
-                snap = page.evaluate(_SNAPSHOT_JS)
+                snap = page.snapshot()
                 d = run.pending
                 run.pending = None
                 now = next((e for e in snap["els"] if e["i"] == d.get("index")), None)
@@ -249,18 +391,14 @@ def _loop(run: _Run, ui, speak) -> None:
                     step(_do(page, d, snap) + " (confirmed by you)")
                 else:
                     step("the page changed before your confirm, so I did not click; looking again")
-                page.wait_for_timeout(1500)
+                page.wait(1500)
             elif run.start_url and not run.history:
                 step(_do(page, {"action": "goto", "text": run.start_url}, {"els": []}))
             fails = 0
             while run.steps < MAX_STEPS and not run.stop.is_set():
                 run.steps += 1
-                try:
-                    page.wait_for_load_state("domcontentloaded", timeout=15000)
-                except Exception:
-                    pass
-                page = ctx.pages[-1] if ctx.pages else page               # follow a new tab
-                snap = page.evaluate(_SNAPSHOT_JS)
+                page.settle()
+                snap = page.snapshot()
                 try:
                     d = _ask_model(run, snap)
                 except Exception as e:
@@ -305,7 +443,7 @@ def _loop(run: _Run, ui, speak) -> None:
                     step(f"failed: {a} [{d.get('index')}] — {str(e)[:120]}")
                     if fails >= 4:
                         return finish(False, f"I got stuck on {snap['url']}: {str(e)[:160]}")
-                page.wait_for_timeout(900)
+                page.wait(900)
             if run.stop.is_set():
                 return finish(False, "Stopped as you asked.", say=False)
             finish(False, f"I used all {MAX_STEPS} steps without finishing. Last page: {page.url}")

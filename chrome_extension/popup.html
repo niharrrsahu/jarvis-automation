@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 280px; margin: 0; padding: 14px; background: #070913; color: #e6f4ff; font: 13px "Segoe UI", sans-serif; }
+  h1 { font-size: 14px; letter-spacing: 3px; margin: 0 0 10px; color: #00f0ff; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff2a5f; }
+  .dot.on { background: #00ff9d; box-shadow: 0 0 8px #00ff9d; }
+  .muted { color: #6b7f9e; font-size: 11.5px; line-height: 1.45; }
+  button { margin-top: 10px; width: 100%; padding: 7px; background: transparent; color: #00f0ff;
+           border: 1px solid #0099cc; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #002b40; }
+</style>
+</head>
+<body>
+  <h1>JARVIS LINK</h1>
+  <div class="row"><span class="dot" id="dot"></span><b id="st">Checking…</b></div>
+  <p class="muted" id="det"></p>
+  <p class="muted">JARVIS works only in the tab group named <b>JARVIS</b>, with your own logins. It never types passwords
+    or codes, and asks on its HUD before paying, sending, posting or deleting. While it works, Chrome shows a
+    "started debugging" bar: press <b>Cancel</b> there to stop it at once.</p>
+  <button id="rel">Stop controlling the JARVIS tab</button>
+  <script src="popup.js"></script>
+</body>
+</html>

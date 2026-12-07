@@ -120,6 +120,19 @@ claude mcp add jarvis -- python C:/Users/<you>/Documents/AUTOMATION/jarvis_mcp_s
 The Remote Dashboard (⚙ → phone / QR) now shows the same live task cards as the HUD timeline at the top of the phone screen
 — running, done, failed, needs you — with each agent step, and a **Stop** button for the web agent.
 
+### 🔗 JARVIS Link — the web agent in YOUR Chrome (`chrome_extension/`)
+Chrome no longer lets programs remote-control your normal profile, so the web agent used to open an empty
+JARVIS profile. The **JARVIS Link** extension fixes that: JARVIS works inside your own Chrome, with your own logins,
+in a tab group named **JARVIS** (it never touches your other tabs).
+
+* Install once: open `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick the
+  `chrome_extension` folder. The extension ID is fixed (`dcaljnfgjnonmkmphbplendmldefdlhj`).
+* It connects only to JARVIS on this PC (`ws://127.0.0.1:9334`, extension origin checked by `core/ext_bridge.py`).
+* While it works Chrome shows a "JARVIS Link started debugging this browser" bar — press **Cancel** there to stop it.
+* Same safety as before, enforced twice (in JARVIS and in the extension): no typing into password / OTP / PIN /
+  card boxes, and a HUD CONFIRM before paying, sending, posting or deleting.
+* Not installed or JARVIS's Chrome closed? The web agent falls back to its own Chrome profile automatically.
+
 ### 🔌 Chrome bridge (`tools/chrome_bridge.py`)
 A small command-line remote for the same Chrome window (`start`, `open`, `text`, `click`, `fill`, `inputs`, `tabs`, `shot`) for
 scripts and other AI tools. It refuses to fill password / OTP / PIN / key fields. The control port listens on this computer only.
