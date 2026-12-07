@@ -57,8 +57,17 @@ async function tabAlive(id) {
 
 async function ensureTab(url) {
   if (!(await tabAlive(agentTab))) {
-    const [cur] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const t = await chrome.tabs.create({ url: url || "about:blank", active: true, windowId: cur ? cur.windowId : undefined });
+    // a service worker has no "current window": pick the last used normal Chrome window, or open one
+    let win = null;
+    try { win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }); } catch (e) {}
+    if (!win) { const all = await chrome.windows.getAll({ windowTypes: ["normal"] }); win = all[0] || null; }
+    let t;
+    if (win) {
+      t = await chrome.tabs.create({ url: url || "about:blank", active: true, windowId: win.id });
+    } else {
+      const w = await chrome.windows.create({ url: url || "about:blank", focused: true });
+      t = w.tabs[0];
+    }
     agentTab = t.id; attached = false;
     try {
       const g = await chrome.tabs.group({ tabIds: [t.id] });
@@ -167,6 +176,9 @@ async function run(cmd, a) {
       await evaluate("history.back()");
       await waitLoad();
       return await info();
+    case "reload_extension":            // pick up a new version of these files without a click in chrome://extensions
+      setTimeout(() => chrome.runtime.reload(), 200);
+      return "reloading";
     case "release":
       if (attached) { try { await chrome.debugger.detach({ tabId: agentTab }); } catch (e) {} attached = false; }
       return "released";
