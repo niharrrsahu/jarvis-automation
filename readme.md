@@ -310,6 +310,21 @@ python setup.py        # installs deps for YOUR OS + the browser automation engi
 python main.py
 ```
 
+**Start it:** Windows `run.bat` · Linux / Unix `sh run.sh` · macOS double-click `run.command` (first time: right-click → Open).
+On Linux / macOS make a virtual env first: `python3 -m venv .venv && . .venv/bin/activate && python setup.py`.
+
+| Feature | Windows | macOS | Linux / Unix |
+|---|---|---|---|
+| Voice, Gemini Live, tools, HUD | ✅ | ✅ | ✅ |
+| Offline mode (Ollama + Whisper + Piper) | ✅ GPU via CUDA | ✅ Apple Silicon GPU for Ollama | ✅ CUDA or CPU |
+| Screen watch / screen time | ✅ | ✅ allow *Screen Recording* + *Accessibility* | ✅ X11: `xdotool`, `xprintidle` · Wayland: `grim`, Hyprland / Sway |
+| Gesture control media keys | ✅ | ✅ (volume via osascript, play/next via `pynput`) | ✅ `playerctl`, `wpctl` / `pactl` |
+| Global Esc to stop JARVIS | ✅ | ✅ `pynput` (+ Accessibility) | ✅ `pynput` on X11 |
+| Workspace power plan | ✅ `powercfg` | ⚠️ low-power mode only (`sudo pmset`) | ✅ `powerprofilesctl` |
+| Trading Desk link / market watch | ✅ | ✅ | ✅ (uses the desk's `.venv/bin/python`) |
+
+All OS differences live in `core/platform_utils.py`; a missing tool turns one feature off instead of crashing JARVIS.
+
 `setup.py` only ever installs what your operating system needs — the Windows-only libraries are skipped automatically on macOS and Linux (and vice-versa). Prefer to do it by hand? `pip install -r requirements.txt` works too.
 
 > ⚠️ **Installation Note:** If you hit a `ModuleNotFoundError` for an OS-specific package, install it with `pip install <module_name>`. The optional **wake word** engine is *not* installed here — grab it in one click from **⚙ → WAKE WORD** inside the app.

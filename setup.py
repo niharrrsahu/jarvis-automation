@@ -53,13 +53,21 @@ def main() -> None:
             "    * volume      -> pulseaudio-utils   (pactl)\n"
             "    * brightness  -> brightnessctl\n"
             "    * reminders   -> systemd (systemd-run) or 'at'\n"
-            "    * open URLs   -> xdg-utils          (xdg-open)"
+            "    * open URLs   -> xdg-utils          (xdg-open)\n"
+            "    * media keys  -> playerctl, wireplumber (wpctl) or pulseaudio-utils\n"
+            "    * screen time / screen watch -> xdotool + xprintidle (X11) or grim (Wayland)\n"
+            "    * microphone  -> libportaudio2      (sounddevice)\n"
+            "    * offline AI  -> curl -fsSL https://ollama.com/install.sh | sh ; ollama pull qwen3:8b"
         )
     elif OS == "Darwin":
         print(
             "\n[i] macOS note - volume, brightness and reminders use the built-in "
             "'osascript' / LaunchAgents, so no extra tools are required.\n"
-            "    For Safari automation only: python -m playwright install webkit"
+            "    For Safari automation only: python -m playwright install webkit\n"
+            "    System Settings -> Privacy & Security: allow your Terminal / Python under\n"
+            "      Microphone, Camera (gestures), Screen Recording (screen watch) and\n"
+            "      Accessibility (global Esc key, media keys, front-window name).\n"
+            "    Offline AI: brew install ollama ; ollama pull qwen3:8b  (Apple Silicon runs it on the GPU)"
         )
 
     print("\n[+] Setup complete!")

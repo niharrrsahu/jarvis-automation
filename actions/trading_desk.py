@@ -44,11 +44,12 @@ def _up() -> bool:
 def ensure_desk() -> None:
     if _up():
         return
-    py = DESK_DIR / ".venv" / "Scripts" / "python.exe"
-    if not py.exists() or not (DESK_DIR / "web" / "server.py").exists():
+    from core.platform_utils import venv_python, hidden_popen_kwargs
+    py = venv_python(DESK_DIR)                      # .venv/Scripts/python.exe on Windows, .venv/bin/python elsewhere
+    if not (DESK_DIR / "web" / "server.py").exists():
         raise RuntimeError(f"Trading Desk not found in {DESK_DIR}.")
     subprocess.Popen([str(py), "web/server.py", "--no-browser"], cwd=str(DESK_DIR),
-                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hidden_popen_kwargs())
     for _ in range(60):
         time.sleep(1)
         if _up():

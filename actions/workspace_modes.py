@@ -52,32 +52,30 @@ def _modes() -> dict:
 
 
 def _power(plan: str) -> str:
-    g = POWER.get(plan)
-    if not g:
+    from core.platform_utils import set_power      # powercfg | pmset | powerprofilesctl
+    if not plan:
         return ""
-    r = subprocess.run(["powercfg", "/setactive", g], capture_output=True, text=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    return f"power plan: {plan}" if r.returncode == 0 else ""
+    return f"power plan: {plan}" if set_power({"best": "performance"}.get(plan, plan)) else ""
 
 
 def _running(names: list[str]) -> list[str]:
     import psutil
-    want = {n.lower() for n in names}
+    want = {n.lower().removesuffix(".exe") for n in names}      # "Code.exe" also matches "code" on Linux / macOS
     found = set()
     for p in psutil.process_iter(["name"]):
         n = (p.info["name"] or "")
-        if n.lower() in want:
+        if n.lower().removesuffix(".exe") in want:
             found.add(n)
     return sorted(found)
 
 
 def _close(names: list[str]) -> str:
     import psutil
-    want = {n.lower() for n in names}
+    want = {n.lower().removesuffix(".exe") for n in names}
     c = 0
     for p in psutil.process_iter(["name"]):
         try:
-            if (p.info["name"] or "").lower() in want:
+            if (p.info["name"] or "").lower().removesuffix(".exe") in want:
                 p.terminate()
                 c += 1
         except Exception:

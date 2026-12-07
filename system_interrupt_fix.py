@@ -72,6 +72,14 @@ def start_global_esc_listener(callback=None):
 
     global _RUNNING
     if not _RUNNING:
+        if _OS != "Windows":
+            # macOS / Linux: a global keyboard hook through pynput (macOS asks for Accessibility permission once)
+            try:
+                from core.platform_utils import esc_listener
+                _RUNNING = esc_listener(lambda: trigger_global_interrupt(f"Global {_OS} Esc Keypress"))
+            except Exception as e:
+                print(f"[SystemInterruptFix] Esc listener unavailable on {_OS}: {e}")
+            return
         t = threading.Thread(target=_esc_key_monitor_loop, daemon=True)
         t.start()
         print("[SystemInterruptFix] Global Esc Key listener thread started.")

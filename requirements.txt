@@ -63,6 +63,8 @@ faster-whisper
 piper-tts
 pyttsx3
 mediapipe
-# Optional: Whisper on an NVIDIA GPU (Windows)
+# macOS / Linux: global Esc key + media keys for gestures (Windows uses its own API)
+pynput;     sys_platform != "win32"
+# Optional: Whisper on an NVIDIA GPU (Windows or Linux)
 # nvidia-cublas-cu12
 # nvidia-cudnn-cu12==9.*

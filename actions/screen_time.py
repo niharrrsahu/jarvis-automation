@@ -33,25 +33,14 @@ FRIENDLY = {"code": "VS Code", "chrome": "Chrome", "msedge": "Edge", "explorer":
 
 
 def _idle_seconds() -> float:
-    class LII(ctypes.Structure):
-        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
-    li = LII()
-    li.cbSize = ctypes.sizeof(LII)
-    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
-        return 0
-    return (ctypes.windll.kernel32.GetTickCount() - li.dwTime) / 1000
+    from core.platform_utils import idle_seconds
+    return idle_seconds()
 
 
 def _front_app() -> str:
-    u = ctypes.windll.user32
-    hwnd = u.GetForegroundWindow()
-    if not hwnd:
-        return ""
-    pid = ctypes.c_ulong()
-    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    try:
-        n = psutil.Process(pid.value).name().removesuffix(".exe")
-    except Exception:
+    from core.platform_utils import front_window
+    n = front_window()[1].removesuffix(".exe")
+    if not n:
         return ""
     return FRIENDLY.get(n.lower(), n)
 

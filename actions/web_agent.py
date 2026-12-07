@@ -75,8 +75,8 @@ _LOCK = threading.Lock()
 
 # ── Chrome ────────────────────────────────────────────────────────────────────
 def _profile_dir() -> Path:
-    import os
-    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JarvisChrome"
+    from core.platform_utils import data_dir
+    return data_dir("JarvisChrome")
 
 
 def _chrome_up() -> bool:
@@ -91,9 +91,10 @@ def ensure_chrome() -> None:
     """Start (once) a real Chrome window with JARVIS's own profile and a control port on this PC only."""
     if _chrome_up():
         return
-    exe = next((c for c in CHROME if Path(c).exists()), None)
+    from core.platform_utils import find_chrome
+    exe = next((c for c in CHROME if Path(c).exists()), None) or find_chrome()   # Windows, macOS, Linux
     if not exe:
-        raise RuntimeError("Google Chrome is not installed.")
+        raise RuntimeError("Google Chrome (or Chromium / Edge) is not installed.")
     _profile_dir().mkdir(parents=True, exist_ok=True)
     subprocess.Popen([exe, f"--remote-debugging-port={PORT}", "--remote-debugging-address=127.0.0.1",
                       f"--user-data-dir={_profile_dir()}", "--no-first-run", "--no-default-browser-check",

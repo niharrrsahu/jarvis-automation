@@ -13,7 +13,14 @@ import psutil
 
 PROTECTED = {"system", "system idle process", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe",
              "services.exe", "lsass.exe", "svchost.exe", "explorer.exe", "dwm.exe", "fontdrvhost.exe", "memcompression",
-             "msmpeng.exe", "securityhealthservice.exe", "audiodg.exe", "conhost.exe", "sihost.exe", "ctfmon.exe"}
+             "msmpeng.exe", "securityhealthservice.exe", "audiodg.exe", "conhost.exe", "sihost.exe", "ctfmon.exe",
+             # Linux / Unix
+             "systemd", "init", "kthreadd", "dbus-daemon", "dbus-broker", "xorg", "xwayland", "gnome-shell", "kwin_x11",
+             "kwin_wayland", "plasmashell", "pipewire", "wireplumber", "pulseaudio", "networkmanager", "sshd", "login",
+             "gdm", "sddm", "lightdm", "polkitd", "udevd", "systemd-journald", "systemd-logind",
+             # macOS
+             "kernel_task", "launchd", "windowserver", "loginwindow", "dock", "finder", "systemuiserver", "coreaudiod",
+             "mds", "mds_stores", "cfprefsd", "securityd", "controlcenter"}
 
 
 def _snapshot(sample: float = 0.6) -> list[dict]:

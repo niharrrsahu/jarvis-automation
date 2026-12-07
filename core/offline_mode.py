@@ -50,8 +50,12 @@ def _ollama_exe() -> str | None:
     p = shutil.which("ollama")
     if p:
         return p
-    c = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
-    return str(c) if c.exists() else None
+    for c in (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",   # Windows
+              Path("/Applications/Ollama.app/Contents/Resources/ollama"),                     # macOS app
+              Path("/usr/local/bin/ollama"), Path("/opt/homebrew/bin/ollama"), Path("/usr/bin/ollama")):
+        if c.exists():
+            return str(c)
+    return None
 
 
 def _http(method: str, path: str, body: dict | None = None, timeout: float = 300):
@@ -77,7 +81,8 @@ def ensure_ollama() -> bool:
     exe = _ollama_exe()
     if not exe:
         return False
-    subprocess.Popen([exe, "serve"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    from core.platform_utils import hidden_popen_kwargs
+    subprocess.Popen([exe, "serve"], **hidden_popen_kwargs(),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(40):
         if ollama_up():

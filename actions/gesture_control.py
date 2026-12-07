@@ -31,10 +31,8 @@ _st = {"thread": None, "stop": threading.Event(), "last": "", "ui": None}
 
 
 def _key(name: str, times: int = 1) -> None:
-    vk = VK[name]
-    for _ in range(times):
-        ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
-        ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
+    from core.platform_utils import media_key      # Windows keys, macOS osascript, Linux playerctl / pactl / wpctl
+    media_key(name, times)
 
 
 def _do(g: str) -> str:
@@ -64,7 +62,8 @@ def _loop() -> None:
     rec = vision.GestureRecognizer.create_from_options(vision.GestureRecognizerOptions(
         base_options=BaseOptions(model_asset_path=str(MODEL)), running_mode=vision.RunningMode.VIDEO,
         min_hand_detection_confidence=0.6, min_tracking_confidence=0.5))
-    cam = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+    import platform
+    cam = cv2.VideoCapture(0, cv2.CAP_DSHOW) if platform.system() == "Windows" else cv2.VideoCapture(0)
     cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cur, since, last_fire, t0 = "", 0.0, 0.0, time.monotonic()

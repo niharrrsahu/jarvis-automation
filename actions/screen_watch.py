@@ -12,7 +12,6 @@ hai?" or "isko fix karo" work without asking him to take a screenshot first (Nih
 """
 from __future__ import annotations
 
-import ctypes
 import hashlib
 import io
 import json
@@ -49,15 +48,10 @@ _load()
 
 
 def front_title() -> str:
-    try:
-        u = ctypes.windll.user32
-        h = u.GetForegroundWindow()
-        n = u.GetWindowTextLengthW(h)
-        buf = ctypes.create_unicode_buffer(n + 1)
-        u.GetWindowTextW(h, buf, n + 1)
-        return buf.value or ""
-    except Exception:
-        return ""
+    """Title + app name of the window in front (Windows, macOS, Linux X11 / Hyprland / Sway)."""
+    from core.platform_utils import front_window
+    title, app = front_window()
+    return f"{title} {app}".strip()
 
 
 def sensitive(title: str) -> bool:
@@ -87,12 +81,9 @@ def grab() -> tuple[bytes, str] | None:
         _st["last_sent"] = time.time()
         return None
     _st["paused_reason"] = ""
-    import mss
-    import PIL.Image
-    with mss.mss() as sct:
-        mons = sct.monitors
-        shot = sct.grab(mons[1] if len(mons) > 1 else mons[0])
-        img = PIL.Image.frombytes("RGB", shot.size, shot.rgb)
+    img = _shot()
+    if img is None:
+        return None
     small = img.resize((64, 36)).convert("L")
     h = hashlib.md5(bytes(v // 16 for v in small.tobytes())).hexdigest()     # ignores tiny flicker (cursor, clock)
     _st["last_sent"] = time.time()
@@ -104,6 +95,34 @@ def grab() -> tuple[bytes, str] | None:
     img.save(buf, format="JPEG", quality=70)
     _st["sent"] += 1
     return buf.getvalue(), "image/jpeg"
+
+
+def _shot():
+    """Main screen as a PIL image: mss (Windows, macOS, Linux X11), else grim / spectacle / gnome-screenshot (Wayland)."""
+    import PIL.Image
+    try:
+        import mss
+        with mss.mss() as sct:
+            mons = sct.monitors
+            shot = sct.grab(mons[1] if len(mons) > 1 else mons[0])
+            return PIL.Image.frombytes("RGB", shot.size, shot.rgb)
+    except Exception as e:
+        err = e
+    import shutil, subprocess, tempfile, os
+    tmp = os.path.join(tempfile.gettempdir(), "jarvis_screen_watch.png")
+    for cmd in (["grim", tmp], ["spectacle", "-b", "-n", "-f", "-o", tmp], ["gnome-screenshot", "-f", tmp]):
+        if shutil.which(cmd[0]):
+            try:
+                if subprocess.run(cmd, capture_output=True, timeout=8).returncode == 0 and os.path.exists(tmp):
+                    img = PIL.Image.open(tmp).convert("RGB")
+                    os.remove(tmp)                       # nothing stays on disk
+                    return img
+            except Exception:
+                pass
+    if not _st.get("warned"):
+        _st["warned"] = True
+        print(f"[ScreenWatch] cannot capture the screen here ({err}); install grim (Wayland) or allow screen recording")
+    return None
 
 
 def screen_watch(parameters: dict, player=None) -> str:
