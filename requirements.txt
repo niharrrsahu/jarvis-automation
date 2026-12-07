@@ -57,3 +57,9 @@ wmi;        sys_platform == "win32"
 # macOS / Linux OS actions (volume, brightness, reminders) shell out to native
 # tools (pactl / brightnessctl / osascript / systemd), so no extra Python
 # packages are needed there — nothing Windows-specific is ever pulled in.
+
+# Offline mode (Mark LV)
+faster-whisper
+piper-tts
+pyttsx3
+mediapipe

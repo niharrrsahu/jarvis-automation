@@ -53,3 +53,7 @@ desktop.ini
 logs/
 downloads/
 screenshots/
+
+# Offline mode: downloaded voice / speech models (large, re-downloadable)
+models/
+config/workspace_modes.json

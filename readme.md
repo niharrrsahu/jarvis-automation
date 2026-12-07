@@ -133,6 +133,31 @@ in a tab group named **JARVIS** (it never touches your other tabs).
   card boxes, and a HUD CONFIRM before paying, sending, posting or deleting.
 * Not installed or JARVIS's Chrome closed? The web agent falls back to its own Chrome profile automatically.
 
+### 📴 Offline mode — JARVIS keeps working with no internet (`core/offline_mode.py`)
+When the internet drops, JARVIS switches by itself to a fully local, free stack and says so on the HUD; when the
+internet returns it switches back to Gemini Live.
+
+| Part | Offline engine (free, on this laptop) |
+|------|----------------------------------------|
+| Brain + tools | **Ollama** with **Qwen3 8B** (GPU) — opens apps, files, settings, memory, reminders, undo … |
+| Ears | **faster-whisper** `small` — Hindi, English, Hinglish |
+| Voice | **Piper** neural voice `en_GB-alan-medium` (falls back to the Windows voice) |
+
+Setup once: install Ollama (`winget install Ollama.Ollama`), then `ollama pull qwen3:8b`, then
+`pip install faster-whisper piper-tts pyttsx3` and put the Piper voice in `models/piper/`.
+Web search, the web agent, news and other cloud features still need the internet; JARVIS says so plainly.
+Change the model with the `JARVIS_OFFLINE_MODEL` environment variable.
+
+### 🦾 Beast pack — new skills (ideas inspired by Ultron, code written for JARVIS)
+| Skill | Say | What it does |
+|-------|-----|--------------|
+| `process_manager` | "laptop slow kyun hai?", "Chrome band karo" | Top apps by CPU / RAM; closes an app after HUD CONFIRM (never system processes) |
+| `workspace_modes` | "coding mode", "gaming mode", "padhai mode", "trading mode" | Opens the right apps and sites, sets the power plan, offers to close distractions (CONFIRM). Edit `config/workspace_modes.json` |
+| `meeting_scribe` | "meeting record karo" … "meeting band karo" | Records the mic, transcribes offline (Whisper), summary + action items into `Documents/JARVIS Meetings` |
+| `skill_forge` | "naya skill banao jo …" | JARVIS writes a new plugin, safety-checks it (no eval/exec/shell/delete), installs it live after CONFIRM |
+| `screen_time` | "aaj kitna time kis app pe?", "45 min focus timer" | Per-app screen time (local only), focus timers, a break reminder after 90 min |
+| `gesture_control` | "gesture control on" | Webcam hand gestures (MediaPipe, offline): ✋ play/pause, ✌️ next, 👍👎 volume, ✊ mute, ☝️ call JARVIS |
+
 ### 🔌 Chrome bridge (`tools/chrome_bridge.py`)
 A small command-line remote for the same Chrome window (`start`, `open`, `text`, `click`, `fill`, `inputs`, `tabs`, `shot`) for
 scripts and other AI tools. It refuses to fill password / OTP / PIN / key fields. The control port listens on this computer only.

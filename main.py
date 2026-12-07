@@ -73,6 +73,7 @@ from memory.config_manager     import (
 )
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
+from core                      import offline_mode
 from core                      import confirm as confirm_gate
 from core                      import audio_devices
 from core.action_loader        import discover_actions
@@ -426,6 +427,21 @@ class JarvisLive:
         )
         self.ui.get_plugins = self._plugin_registry.list_for_ui
 
+        # Mark LV: Skill Forge — a skill JARVIS writes (after your CONFIRM) is loaded at once
+        def _reload_plugins(_name=""):
+            self._plugin_registry = discover_plugins(
+                plugins_dir=_base_dir / "plugins",
+                core_tool_names=_core_names,
+                logger=lambda msg: (print(f"[Plugins] {msg}"), self.ui.write_log(f"SYS: {msg}")),
+            )
+            self.ui.get_plugins = self._plugin_registry.list_for_ui
+            self.request_reconnect(keep_context=True, reason="new skill")
+        try:
+            from actions import skill_forge as _sf
+            _sf.on_install = _reload_plugins
+        except Exception as _e:
+            print(f"[SkillForge] disabled: {_e}")
+
         # Mark LIV: MCP — every server in config/mcp_servers.json becomes JARVIS skills (mcp_<server>_<tool>)
         try:
             from core.mcp_hub import McpHub
@@ -433,6 +449,25 @@ class JarvisLive:
         except Exception as _e:
             print(f"[MCP] disabled: {_e}")
             self._mcp = None
+
+        # Mark LV: offline mode (Ollama + Whisper + Piper) takes over when the internet is gone
+        self._offline_q     = None
+        self._offline_voice = None
+
+        # Mark LV: screen time & break reminders run in the background (memory/screen_time.json)
+        try:
+            from actions import screen_time as _scr
+            _scr.start(self.speak)
+        except Exception as _e:
+            print(f"[ScreenTime] disabled: {_e}")
+
+        # Mark LV: point a finger up at the webcam (gesture control on) -> wake JARVIS, or stop him talking
+        try:
+            from actions import gesture_control as _gc
+            _gc.on_wake = lambda: (self.interrupt() if self._is_speaking
+                                   else (self.wake(reason="gesture") if self._wake_enabled and not self._awake else None))
+        except Exception as _e:
+            print(f"[Gestures] disabled: {_e}")
 
         # Mark LV: JARVIS Link — the Chrome extension connects here so the web agent works in YOUR Chrome
         try:
@@ -650,6 +685,9 @@ class JarvisLive:
         return url, key, f"{url}/auto-login?key={key}", manual
 
     def _on_text_command(self, text: str):
+        if self._offline_q is not None:
+            self._offline_q.put(text)
+            return
         if not self._loop or not self.session:
             return
         # Respect wake-word sleep: a typed command must not be answered while
@@ -677,6 +715,8 @@ class JarvisLive:
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         self._interrupted = True
+        if self._offline_voice is not None:
+            self._offline_voice.stop()
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -718,6 +758,9 @@ class JarvisLive:
             pass
 
     def speak(self, text: str):
+        if self._offline_q is not None:
+            self._offline_q.put(text)
+            return
         if not self._loop or not self.session:
             return
         asyncio.run_coroutine_threadsafe(
@@ -1628,6 +1671,98 @@ class JarvisLive:
 
     # ── main loop ───────────────────────────────────────────────────────────
 
+    # ── Mark LV: offline mode ────────────────────────────────────────────────
+    async def _run_offline(self) -> None:
+        """Talk and use tools with no internet: Qwen3 on Ollama, Whisper ears, Piper voice. Returns when online again."""
+        import queue as _q
+        from types import SimpleNamespace
+        ui = self.ui
+        self._offline_q = _q.Queue()
+        self._awake = True            # the wake-word detector listens through the online mic path only
+        out_dev = audio_devices.resolve(get_output_device(), "output")
+        in_dev  = audio_devices.resolve(get_input_device(), "input")
+        voice = self._offline_voice = offline_mode.Voice(out_dev)
+        ears = offline_mode.Ears(self._offline_q, in_dev,
+                                 is_blocked=lambda: voice.speaking or ui.muted)
+        ears.start()
+        decls = (TOOL_DECLARATIONS + self._action_registry.get_tool_declarations()
+                 + self._plugin_registry.get_tool_declarations())
+        tools = offline_mode.to_ollama_tools(decls)
+        try:
+            base = self._build_config().system_instruction
+            sys_txt = base if isinstance(base, str) else str(base)
+        except Exception:
+            sys_txt = _load_system_prompt()
+        sys_txt += ("\n\n[OFFLINE MODE] There is no internet right now; you run fully on this laptop. Answer in short spoken "
+                    "sentences in the user's language (Hindi, English or Hinglish), no markdown. Use tools for actions on this "
+                    "PC. Web search, web agent, news and cloud features need the internet: say so plainly if asked.")
+        msgs = [{"role": "system", "content": sys_txt}]
+        ui.write_log("SYS: OFFLINE MODE — no internet. Running on this laptop (Qwen3 + Whisper + Piper).")
+        ui.set_state("LISTENING")
+        if self._dashboard:
+            try:
+                await self._dashboard.broadcast({"type": "status", "state": "offline"})
+            except Exception:
+                pass
+        await asyncio.to_thread(voice.say, "Internet is down, sir. I am running offline on this laptop.")
+        last_net = time.time()
+        try:
+            while True:
+                if time.time() - last_net > 15:
+                    last_net = time.time()
+                    if await asyncio.to_thread(offline_mode.internet_ok):
+                        ui.write_log("SYS: Internet is back — switching to online mode.")
+                        await asyncio.to_thread(voice.say, "Internet is back. Switching online.")
+                        return
+                try:
+                    text = await asyncio.to_thread(self._offline_q.get, True, 1.0)
+                except _q.Empty:
+                    continue
+                ui.write_log(f"You: {text}")
+                self._session_log.append(f"User: {text}")
+                msgs.append({"role": "user", "content": text})
+                ui.set_state("THINKING")
+                reply = ""
+                for _round in range(6):
+                    try:
+                        m = await asyncio.to_thread(offline_mode.chat, msgs[:1] + msgs[-24:], tools)
+                    except Exception as e:
+                        reply = "My offline brain is not responding right now."
+                        print(f"[Offline] chat failed: {e}")
+                        break
+                    calls = m.get("tool_calls") or []
+                    msgs.append({"role": "assistant", "content": m.get("content") or "", **({"tool_calls": calls} if calls else {})})
+                    if not calls:
+                        reply = offline_mode.clean_reply(m.get("content") or "")
+                        break
+                    for i, c in enumerate(calls):
+                        fn = c.get("function") or {}
+                        args = fn.get("arguments") or {}
+                        if isinstance(args, str):
+                            try:
+                                args = json.loads(args)
+                            except Exception:
+                                args = {}
+                        fc = SimpleNamespace(name=fn.get("name", ""), args=args, id=f"off-{int(time.time()*1000)}-{i}")
+                        try:
+                            r = await self._execute_tool(fc)
+                            res = getattr(r, "response", None) or {"result": "Done."}
+                        except Exception as e:
+                            res = {"error": str(e)[:300]}
+                        msgs.append({"role": "tool", "content": json.dumps(res, default=str)[:4000], "tool_name": fc.name})
+                if reply:
+                    ui.write_log(f"Jarvis: {reply}")
+                    self._session_log.append(f"{getattr(self, '_asst_name', 'JARVIS')}: {reply}")
+                    self.set_speaking(True)
+                    await asyncio.to_thread(voice.say, reply)
+                    self.set_speaking(False)
+                ui.set_state("LISTENING")
+        finally:
+            ears.stop()
+            voice.stop()
+            self._offline_q = None
+            self._offline_voice = None
+
     async def run(self):
         self._loop = asyncio.get_event_loop()
         self._reconnect_event = asyncio.Event()
@@ -1665,6 +1800,17 @@ class JarvisLive:
             self._dashboard = None
 
         while True:
+            # Mark LV: no internet -> keep working offline (local brain, ears and voice), switch back when it returns
+            if not await asyncio.to_thread(offline_mode.internet_ok):
+                ok, why = await asyncio.to_thread(offline_mode.available)
+                if ok:
+                    try:
+                        await self._run_offline()
+                    except Exception as e:
+                        print(f"[Offline] stopped: {e}")
+                        traceback.print_exc()
+                    continue
+                self.ui.write_log(f"NET: No internet, and offline mode is not ready: {why}")
             try:
                 print("[JARVIS] Connecting...")
                 self.ui.set_state("THINKING")
