@@ -1,0 +1,29 @@
+{
+  "_how": "Copy this file to config/mcp_servers.json (git-ignored, so tokens stay on this PC) and keep the servers you want. Same format as Claude Desktop's claude_desktop_config.json, so entries can be copied across. Every tool becomes a JARVIS skill named mcp_<server>_<tool>. Add \"confirm\": \"all\" to a server to make every one of its tools wait for the CONFIRM button on the HUD; \"disabled\": [\"tool\"] hides tools; \"disabled_server\": true turns a server off.",
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/YOU/Documents"],
+      "confirm": "all"
+    },
+    "memory-graph": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"]
+    },
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"]
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "type-your-token-here"},
+      "disabled_server": true
+    },
+    "remote-example": {
+      "url": "https://example.com/mcp",
+      "headers": {"Authorization": "Bearer type-your-token-here"},
+      "disabled_server": true
+    }
+  }
+}

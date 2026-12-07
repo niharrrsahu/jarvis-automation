@@ -102,6 +102,24 @@ Press **Ctrl+K** (or Ctrl+Space) for a launcher over the HUD: type a few letters
 recent commands with the arrow keys, **Enter** runs it, **Tab** fills it in to edit. Anything you type that matches nothing is
 sent to JARVIS as a question.
 
+### 🧩 MCP — both directions, like Claude
+**JARVIS uses MCP servers.** Put servers in `config/mcp_servers.json` (start from `config/mcp_servers.example.json`; same
+format as Claude Desktop's config, so entries copy straight across). Every tool of every server becomes a JARVIS skill —
+by voice, from the phone and in Ctrl+K. Local (`command` + `args`) and remote (`url` + `headers`) servers both work, each
+runs on a background loop, and a server that fails is logged and skipped. Tools a server marks destructive — or every tool
+of a server you mark `"confirm": "all"` — wait for the CONFIRM button on the HUD. The file is git-ignored, so tokens stay on your PC.
+
+**Claude uses JARVIS.** `jarvis_mcp_server.py` is an MCP server, so Claude Code, Claude Desktop or any MCP app can call
+JARVIS's web agent, Trading Desk and web search:
+
+```
+claude mcp add jarvis -- python C:/Users/<you>/Documents/AUTOMATION/jarvis_mcp_server.py
+```
+
+### 📱 Remote session — live tasks on your phone
+The Remote Dashboard (⚙ → phone / QR) now shows the same live task cards as the HUD timeline at the top of the phone screen
+— running, done, failed, needs you — with each agent step, and a **Stop** button for the web agent.
+
 ### 🔌 Chrome bridge (`tools/chrome_bridge.py`)
 A small command-line remote for the same Chrome window (`start`, `open`, `text`, `click`, `fill`, `inputs`, `tabs`, `shot`) for
 scripts and other AI tools. It refuses to fill password / OTP / PIN / key fields. The control port listens on this computer only.
@@ -234,7 +252,7 @@ It is held in memory only, deliberately: writing it to disk would make a fresh l
 | **LI** | Plugin system · affective dialog · proactive audio · unlimited sessions |
 | **LII** | Voice picker · live theming · reactive HUD · recallable memory · undo · real confirmation · audio device picker · session continuity |
 | **LIII** | Wake word · Gemini 3.1 Flash Live · instant acknowledgment · self-describing action/plugin architecture |
-| **LIV** | Web agent (multi-step Chrome jobs with code-enforced safety) · Trading Desk link · activity timeline · Ctrl+K command palette · Chrome bridge |
+| **LIV** | Web agent (multi-step Chrome jobs with code-enforced safety) · Trading Desk link · activity timeline · Ctrl+K command palette · MCP client + MCP server · live tasks on the phone · Chrome bridge |
 | *shared* | The last five above also shipped to LIII, LIV and LV at the same time — moving up a Mark never loses them |
 | **LIV+** | Plugin files: email · quiz mode · calendar · home assistant · 3D-printer · and more |
 

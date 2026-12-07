@@ -24,6 +24,22 @@
       display: flex; flex-direction: column; overflow: hidden;
     }
 
+    /* ── LIVE TASKS (Mark LIV) ── */
+    #tasks { flex-shrink: 0; display: none; gap: 8px; overflow-x: auto; padding: 8px 12px;
+             border-bottom: 1px solid var(--border); scroll-snap-type: x mandatory; }
+    #tasks.show { display: flex; }
+    .tk { flex: 0 0 78%; max-width: 340px; scroll-snap-align: start; background: var(--surface);
+          border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px;
+          padding: 8px 10px; font-size: 12px; }
+    .tk.ok { border-left-color: var(--green); } .tk.fail { border-left-color: #ef4444; }
+    .tk.wait { border-left-color: #f59e0b; }
+    .tk b { display: block; font-size: 12.5px; margin-bottom: 3px; }
+    .tk .st { color: var(--muted); font-size: 11px; }
+    .tk .steps { color: var(--muted); font-size: 11px; margin-top: 4px; max-height: 4.4em; overflow: hidden; white-space: pre-line; }
+    .tk .sum { margin-top: 4px; font-size: 11.5px; }
+    .tk button { margin-top: 6px; background: transparent; color: #ef4444; border: 1px solid #ef4444;
+                 border-radius: 6px; font-size: 11px; padding: 3px 8px; }
+
     /* ── HEADER ── */
     header {
       flex-shrink: 0; display: flex; align-items: center; gap: 10px;
@@ -142,6 +158,7 @@
     <div class="spacer"></div>
     <div class="url">__IP__:__PORT__</div>
   </header>
+  <section id="tasks"></section>
   <main id="feed"></main>
   <footer>
     <input id="inp" placeholder="Send a command to JARVIS…" autocomplete="off">
@@ -220,7 +237,41 @@
       if (m.type === 'wake')          sys('Wake word detected — connecting…');
       if (m.type === 'sys')           sys(m.text);
       if (m.type === 'file_received') _onFileReceived(m);
+      if (m.type === 'activity')      onActivity(m);
     };
+
+    // ── Live tasks: the same activity timeline as the laptop's HUD (Mark LIV) ──
+    const _tasks = {};
+    function onActivity(m) {
+      const box = document.getElementById('tasks');
+      let t = _tasks[m.id];
+      if (m.kind === 'start' || !t) {
+        if (t) t.el.remove();
+        const el = document.createElement('div');
+        el.className = 'tk';
+        el.innerHTML = '<b></b><div class="st">running…</div><div class="steps"></div><div class="sum"></div>';
+        box.prepend(el);
+        t = _tasks[m.id] = { el, steps: [] };
+        el.querySelector('b').textContent = m.kind === 'start' ? m.text : 'Task';
+        if (/web agent/i.test(m.text)) {
+          const b = document.createElement('button'); b.textContent = 'Stop';
+          b.onclick = () => sendCmd('Stop the web agent'); el.appendChild(b); t.stop = b;
+        }
+        const ids = Object.keys(_tasks);
+        if (ids.length > 12) { _tasks[ids[0]].el.remove(); delete _tasks[ids[0]]; }
+      }
+      if (m.kind === 'step') {
+        t.steps.push(m.text); t.el.querySelector('.steps').textContent = t.steps.slice(-3).join(String.fromCharCode(10));
+      }
+      if (m.kind === 'end') {
+        const st = m.status || 'ok';
+        t.el.className = 'tk ' + st;
+        t.el.querySelector('.st').textContent = {ok: 'done', fail: 'failed', wait: 'needs you'}[st] || st;
+        t.el.querySelector('.sum').textContent = m.text;
+        if (t.stop && st !== 'wait') t.stop.remove();
+      }
+      box.classList.add('show');
+    }
 
     function setStatus(s) {
       if (s === 'active') {
@@ -372,6 +423,8 @@
     });
 
     // ── Commands ──────────────────────────────────────────────────────────────
+    function sendCmd(txt) { document.getElementById('inp').value = txt; doSend(); }
+
     function doSend() {
       const inp = document.getElementById('inp');
       const txt = inp.value.trim();

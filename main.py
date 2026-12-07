@@ -425,13 +425,33 @@ class JarvisLive:
             logger=lambda msg: (print(f"[Plugins] {msg}"), self.ui.write_log(f"SYS: {msg}")),
         )
         self.ui.get_plugins = self._plugin_registry.list_for_ui
+
+        # Mark LIV: MCP — every server in config/mcp_servers.json becomes JARVIS skills (mcp_<server>_<tool>)
+        try:
+            from core.mcp_hub import McpHub
+            self._mcp = McpHub(logger=lambda m: (print(f"[MCP] {m}"), self.ui.write_log(f"SYS: {m}"))).start()
+        except Exception as _e:
+            print(f"[MCP] disabled: {_e}")
+            self._mcp = None
+
         # Mark LIV: the Ctrl+K palette lists every skill JARVIS has
         try:
             self.ui.get_skills = lambda: (
                 [(r["name"], r.get("description", "")) for r in self._action_registry.get_tool_declarations()]
-                + [(r["name"], r.get("description", "")) for r in self._plugin_registry.get_tool_declarations()])
+                + [(r["name"], r.get("description", "")) for r in self._plugin_registry.get_tool_declarations()]
+                + [(r["name"], r.get("description", "")) for r in (self._mcp.declarations() if self._mcp else [])])
         except Exception:
             pass
+
+        # Mark LIV: mirror the activity timeline to the phone (Remote Dashboard)
+        for _kind in ("activity_start", "activity_step", "activity_end"):
+            _orig = getattr(self.ui, _kind, None)
+            if _orig is None:
+                continue
+            def _wrap(*a, _o=_orig, _k=_kind):
+                _o(*a)
+                self._phone_activity(_k, *a)
+            setattr(self.ui, _kind, _wrap)
         self.ui.get_plugin_settings = self._plugin_registry.settings_schemas  # ⚙ settings tab
         self.ui.request_say = self.plugin_say   # plugins: mid-task speech channel
 
@@ -665,6 +685,30 @@ class JarvisLive:
             self._turn_done_event.clear()
         self.ui.write_log("SYS: Interrupted — listening...")
 
+    def _mcp_declarations(self) -> list:
+        """MCP tools for the Live session. Waits briefly on the first connect so slow servers can join."""
+        if not self._mcp:
+            return []
+        try:
+            self._mcp.wait_ready(8)
+            names = {d["name"] for d in TOOL_DECLARATIONS} | self._action_registry.names()
+            return [d for d in self._mcp.declarations() if d["name"] not in names]
+        except Exception as e:
+            print(f"[MCP] declarations failed: {e}")
+            return []
+
+    def _phone_activity(self, kind: str, *a) -> None:
+        """Send timeline events to the phone dashboard, from any thread."""
+        if not self._dashboard or not self._loop:
+            return
+        try:
+            msg = {"type": "activity", "kind": kind.replace("activity_", ""), "id": str(a[0]),
+                   "text": str(a[-1])[:300], "status": (str(a[1]) if kind == "activity_end" else "run"),
+                   "ts": datetime.now().isoformat()}
+            asyncio.run_coroutine_threadsafe(self._dashboard.broadcast(msg), self._loop)
+        except Exception:
+            pass
+
     def speak(self, text: str):
         if not self._loop or not self.session:
             return
@@ -735,6 +779,7 @@ class JarvisLive:
                 TOOL_DECLARATIONS
                 + self._action_registry.get_tool_declarations()
                 + self._plugin_registry.get_tool_declarations()
+                + self._mcp_declarations()
             )}],
             # Hand back the handle captured from the last session_resumption
             # update. `handle=None` is exactly the old behaviour (ask for
@@ -899,6 +944,9 @@ class JarvisLive:
                     _query = args.get("query") or ", ".join(args.get("items", []))
                     _label = f"{_mode.upper()} — {_query[:38]}" if _query else _mode.upper()
                     self.ui.show_content(_label, r)
+
+            elif self._mcp and self._mcp.has(name):
+                result = await loop.run_in_executor(None, lambda: self._mcp.call(name, args))
 
             else:
                 if self._plugin_registry.has(name):
