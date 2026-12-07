@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import (
 # Mark 52 and 53 shipped showing "PROTOCOL XLIX" — the number from Mark 49 — and
 # Mark 55 shipped titled "MARK 54". Deriving the protocol from the name means a
 # release bump is this one line.
-APP_VERSION  = "MARK LIII"
+APP_VERSION  = "MARK LIV"
 APP_PROTOCOL = APP_VERSION.split()[-1]
 
 def _base_dir() -> Path:
@@ -2782,6 +2782,7 @@ class MainWindow(QMainWindow):
     _confirm_sig    = pyqtSignal(str, str)   # (title, detail) — irreversible-action gate
     _confirm_hide_sig = pyqtSignal()
     _wake_dl_sig    = pyqtSignal(bool, str)  # wake-word install finished (ok, message)
+    _act_sig        = pyqtSignal(str, str, str, str)  # (kind, task_id, text, status) — activity timeline
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -2956,6 +2957,17 @@ class MainWindow(QMainWindow):
         sc_full.activated.connect(self._toggle_fullscreen)
         sc_intr = QShortcut(QKeySequence("Escape"), self)
         sc_intr.activated.connect(self._do_interrupt)
+
+        # Mark LIV: Ctrl+K command palette + activity timeline wiring
+        from ui_extras import CommandPalette
+        self.get_skills = None          # callable: () -> list[(name, description)], set by JarvisLive
+        self._palette = CommandPalette(current_palette, lambda: (self.get_skills() if self.get_skills else []),
+                                       self.centralWidget())
+        self._palette.run.connect(self._run_palette_command)
+        for _seq in ("Ctrl+K", "Ctrl+Space"):
+            _sc = QShortcut(QKeySequence(_seq), self)
+            _sc.activated.connect(self._palette.open)
+        self._act_sig.connect(self._on_activity)
 
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
@@ -3638,9 +3650,33 @@ class MainWindow(QMainWindow):
             l.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent; letter-spacing: 1px;")
             return l
 
-        lay.addWidget(_sec("ACTIVITY LOG"))
+        # Mark LIV: live ACTIVITY TIMELINE (what JARVIS is doing, step by step) next to the classic log
+        from ui_extras import ActivityTimeline
+        _sw = QHBoxLayout(); _sw.setSpacing(4)
+        self._tab_btns = {}
+        for _key, _txt in (("timeline", "◉ TIMELINE"), ("log", "≡ LOG")):
+            _b = QPushButton(_txt)
+            _b.setCheckable(True)
+            _b.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+            _b.setCursor(Qt.CursorShape.PointingHandCursor)
+            _b.setFixedHeight(22)
+            _b.setStyleSheet(f"""
+                QPushButton {{ color: {C.TEXT_DIM}; background: transparent; border: 1px solid {C.BORDER};
+                               border-radius: 4px; padding: 0 8px; letter-spacing: 1px; }}
+                QPushButton:checked {{ color: {C.PRI}; border: 1px solid {C.PRI_DIM}; background: {C.PRI_GHO}; }}
+                QPushButton:hover {{ color: {C.PRI}; }}""")
+            _b.clicked.connect(lambda _=False, k=_key: self._show_activity_tab(k))
+            self._tab_btns[_key] = _b
+            _sw.addWidget(_b)
+        _sw.addStretch()
+        lay.addLayout(_sw)
+        self._activity_stack = QStackedWidget()
+        self._timeline = ActivityTimeline(current_palette)
         self._log = LogWidget()
-        lay.addWidget(self._log, stretch=1)
+        self._activity_stack.addWidget(self._timeline)
+        self._activity_stack.addWidget(self._log)
+        lay.addWidget(self._activity_stack, stretch=1)
+        self._show_activity_tab("timeline")
 
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
@@ -4514,6 +4550,24 @@ class MainWindow(QMainWindow):
                 QPushButton:hover {{ background: #001f10; }}
             """)
 
+    def _show_activity_tab(self, key: str):
+        self._activity_stack.setCurrentIndex(0 if key == "timeline" else 1)
+        for k, b in self._tab_btns.items():
+            b.setChecked(k == key)
+
+    def _on_activity(self, kind: str, task_id: str, text: str, status: str):
+        if kind == "start":
+            self._timeline.start(task_id, text)
+        elif kind == "step":
+            self._timeline.step(task_id, text)
+        else:
+            self._timeline.end(task_id, status, text)
+
+    def _run_palette_command(self, cmd: str):
+        self._log.append_log(f"You: {cmd}")
+        if self.on_text_command:
+            threading.Thread(target=self.on_text_command, args=(cmd,), daemon=True).start()
+
     def _send(self):
         txt = self._input.text().strip()
         if not txt: return
@@ -4698,6 +4752,24 @@ class JarvisUI:
 
     def write_log(self, text: str):
         self._win._log_sig.emit(text)
+
+    # Mark LIV — activity timeline (thread-safe)
+    def activity_start(self, task_id: str, title: str):
+        self._win._act_sig.emit("start", str(task_id), str(title)[:120], "run")
+
+    def activity_step(self, task_id: str, text: str):
+        self._win._act_sig.emit("step", str(task_id), str(text)[:200], "")
+
+    def activity_end(self, task_id: str, status: str, summary: str = ""):
+        self._win._act_sig.emit("end", str(task_id), str(summary)[:300], status or "ok")
+
+    @property
+    def get_skills(self):
+        return self._win.get_skills
+
+    @get_skills.setter
+    def get_skills(self, cb):
+        self._win.get_skills = cb
 
     def wait_for_api_key(self):
         while not self._win._ready:

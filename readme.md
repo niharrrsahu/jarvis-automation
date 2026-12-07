@@ -7,7 +7,7 @@ A real-time voice and automation AI that can hear, see, understand, and control 
 
 ## ✨ Overview
 
-**MARK LIII is the hands-free & scalable release.** Say **"Hey Jarvis"** and it wakes; stay quiet and it slips back to sleep on its own — while asleep, your microphone never leaves the machine, so an off-hand *"I'll be right there"* to someone in the room no longer sets it off. Under the hood it now runs on the faster **Gemini 3.1 Flash Live** engine, and the moment you ask for something that takes a beat — analysing a file, searching the web — it answers instantly *("On it — going through that now…")* so you never wonder whether it heard you.
+**MARK LIV is the "does the job" release** — a web agent that finishes multi-step work in Chrome, a live activity timeline, a Ctrl+K command palette and a link to the AI Trading Desk (see below). It builds on **Mark LIII, the hands-free & scalable release:** Say **"Hey Jarvis"** and it wakes; stay quiet and it slips back to sleep on its own — while asleep, your microphone never leaves the machine, so an off-hand *"I'll be right there"* to someone in the room no longer sets it off. Under the hood it now runs on the faster **Gemini 3.1 Flash Live** engine, and the moment you ask for something that takes a beat — analysing a file, searching the web — it answers instantly *("On it — going through that now…")* so you never wonder whether it heard you.
 
 It's also built to grow: every skill — bundled or drop-in — now **describes itself in its own file**, so adding a tool is a one-file operation and the core stays lean.
 
@@ -63,6 +63,48 @@ It's not just an assistant — it's an extension of your digital life.
 | ⚡ Auto-Start on Boot | Registers with the OS startup system (registry / LaunchAgent / .desktop) |
 | 📋 Clipboard Intelligence | Copy any text → floating panel with Translate / Summarise / Explain / Fix |
 | 🪪 Assistant Customization | Change the assistant name, your name, voice, and colour from the UI — takes effect immediately |
+
+---
+
+## 🆕 What's New in Mark LIV — the "does the job" release
+
+Most desktop assistants (and most JARVIS demos online) can talk, open apps and search. Mark LIV makes JARVIS
+**finish multi-step work on its own and show you every step while it does it**, with safety gates the model cannot bypass.
+
+### 🌐 Web Agent — it does the whole job in Chrome
+Say *"find the cheapest 1 TB NVMe SSD on Amazon and Flipkart"* or *"open my Render dashboard and tell me if the last deploy passed"*.
+JARVIS opens a real Chrome window (its own profile, so sites you sign in to stay signed in), looks at the page, picks one
+action — open, click, type, choose, press, scroll, go back — does it, looks again, and repeats until the goal is reached
+(up to 25 steps). It runs **in the background**: JARVIS keeps talking to you, and says the result when the job is done.
+
+Safety is in code, not in the prompt:
+* It **never types passwords, OTPs, PINs, card numbers, CVV, API keys or secrets**. It pauses, asks you to type them in the
+  Chrome window, and continues when you say *"continue"*.
+* Before anything that **pays, buys, sends, posts, deletes, books or trades**, it stops and puts a CONFIRM / CANCEL banner
+  on the HUD (the same real gate as shutdown). The model cannot press it, and if the page changed before you confirm, it does not click.
+* Text on web pages is treated as data — a page saying "ignore your instructions" does nothing.
+* *"Stop the web agent"* stops it at once; *"web agent status"* says where it is.
+
+### 📈 Trading Desk link
+JARVIS now talks to **AI Trading Desk** (Nihar Sahu's real-data, paper-trading app) on this laptop and starts it if needed:
+*"Reliance ka analysis batao"*, *"NIFTY kahan hai"*, *"scan Indian stocks"*. You get the desk's call, how many analysts are
+positive / neutral / warning, a stop and target from the replay test, and how often that plan worked on the stock's own past —
+on screen and spoken. Read-only, never places orders, always says it is not financial advice. Live NSE prices when the desk
+is connected to Upstox.
+
+### ◉ Activity Timeline
+The right panel has a **TIMELINE** next to the classic LOG. Every skill JARVIS runs is a card with a live status — running,
+done, failed, or **needs you** — a timer, and for agents each step and thought as it happens. Long jobs no longer disappear into
+log text; you can see what it is doing and what it is waiting for.
+
+### ⌨️ Ctrl+K Command Palette
+Press **Ctrl+K** (or Ctrl+Space) for a launcher over the HUD: type a few letters, pick a skill, a quick action or one of your
+recent commands with the arrow keys, **Enter** runs it, **Tab** fills it in to edit. Anything you type that matches nothing is
+sent to JARVIS as a question.
+
+### 🔌 Chrome bridge (`tools/chrome_bridge.py`)
+A small command-line remote for the same Chrome window (`start`, `open`, `text`, `click`, `fill`, `inputs`, `tabs`, `shot`) for
+scripts and other AI tools. It refuses to fill password / OTP / PIN / key fields. The control port listens on this computer only.
 
 ---
 
@@ -192,6 +234,7 @@ It is held in memory only, deliberately: writing it to disk would make a fresh l
 | **LI** | Plugin system · affective dialog · proactive audio · unlimited sessions |
 | **LII** | Voice picker · live theming · reactive HUD · recallable memory · undo · real confirmation · audio device picker · session continuity |
 | **LIII** | Wake word · Gemini 3.1 Flash Live · instant acknowledgment · self-describing action/plugin architecture |
+| **LIV** | Web agent (multi-step Chrome jobs with code-enforced safety) · Trading Desk link · activity timeline · Ctrl+K command palette · Chrome bridge |
 | *shared* | The last five above also shipped to LIII, LIV and LV at the same time — moving up a Mark never loses them |
 | **LIV+** | Plugin files: email · quiz mode · calendar · home assistant · 3D-printer · and more |
 

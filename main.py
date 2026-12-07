@@ -425,6 +425,13 @@ class JarvisLive:
             logger=lambda msg: (print(f"[Plugins] {msg}"), self.ui.write_log(f"SYS: {msg}")),
         )
         self.ui.get_plugins = self._plugin_registry.list_for_ui
+        # Mark LIV: the Ctrl+K palette lists every skill JARVIS has
+        try:
+            self.ui.get_skills = lambda: (
+                [(r["name"], r.get("description", "")) for r in self._action_registry.get_tool_declarations()]
+                + [(r["name"], r.get("description", "")) for r in self._plugin_registry.get_tool_declarations()])
+        except Exception:
+            pass
         self.ui.get_plugin_settings = self._plugin_registry.settings_schemas  # ⚙ settings tab
         self.ui.request_say = self.plugin_say   # plugins: mid-task speech channel
 
@@ -764,6 +771,14 @@ class JarvisLive:
 
         print(f"[JARVIS] 🔧 {name}  {args}")
         self.ui.set_state("THINKING")
+        _tl_id = f"tool-{fc.id or id(fc)}"
+        _tl_on = name not in ("save_memory", "recall_memory") and hasattr(self.ui, "activity_start")
+        if _tl_on:
+            try:
+                _hint = next((str(v) for v in args.values() if isinstance(v, str) and v.strip()), "")
+                self.ui.activity_start(_tl_id, name.replace("_", " ").title() + (f" — {_hint[:60]}" if _hint else ""))
+            except Exception:
+                _tl_on = False
 
         if name == "save_memory":
             category = args.get("category", "notes")
@@ -903,6 +918,17 @@ class JarvisLive:
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
 
+        if _tl_on:
+            try:
+                _r = str(result)
+                _st = ("fail" if _r.startswith(("Tool '", "Unknown tool", "Action '")) and ("failed" in _r or "not available" in _r or "Unknown" in _r)
+                       else "wait" if "[CONFIRMATION_PENDING]" in _r or "NEEDS_USER" in _r
+                       else "ok")
+                if name == "web_agent" and "[WEB_AGENT_STARTED]" in _r:
+                    _st, _r = "ok", "Handed to the web agent (see its own card)"
+                self.ui.activity_end(_tl_id, _st, _r.split("] ", 1)[-1][:220])
+            except Exception:
+                pass
         print(f"[JARVIS] 📤 {name} → {str(result)[:80]}")
         return types.FunctionResponse(
             id=fc.id, name=name,
