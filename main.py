@@ -375,7 +375,13 @@ class JarvisLive:
 
         try:
             from system_interrupt_fix import start_global_esc_listener
-            start_global_esc_listener(callback=self.interrupt)
+            # Esc anywhere in Windows stops JARVIS only while he is talking; at all other times Esc belongs
+            # to the app in front (games, YouTube full screen, VS Code ...).
+            def _esc_if_talking():
+                _ov = getattr(self, "_offline_voice", None)
+                if self._is_speaking or (_ov is not None and _ov.speaking):
+                    self.interrupt()
+            start_global_esc_listener(callback=_esc_if_talking)
         except Exception as _e_intr:
             print(f"[JARVIS] Global Esc listener init note: {_e_intr}")
         self._reconnect_event: asyncio.Event | None = None
@@ -1694,7 +1700,7 @@ class JarvisLive:
         except Exception:
             sys_txt = _load_system_prompt()
         sys_txt += ("\n\n[OFFLINE MODE] There is no internet right now; you run fully on this laptop. Answer in short spoken "
-                    "sentences in the user's language (Hindi, English or Hinglish), no markdown. Use tools for actions on this "
+                    "sentences, no markdown. If the user spoke Hindi (Devanagari text), answer in Hindi written in Devanagari script so the Hindi voice can read it (technical words may stay English); if they spoke English, answer in English. Use tools for actions on this "
                     "PC. Web search, web agent, news and cloud features need the internet: say so plainly if asked.")
         msgs = [{"role": "system", "content": sys_txt}]
         ui.write_log("SYS: OFFLINE MODE — no internet. Running on this laptop (Qwen3 + Whisper + Piper).")

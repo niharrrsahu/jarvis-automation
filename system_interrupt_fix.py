@@ -56,7 +56,7 @@ def _esc_key_monitor_loop():
         try:
             if _OS == "Windows":
                 key_state = ctypes.windll.user32.GetAsyncKeyState(0x1B)
-                is_pressed = bool(key_state & 0x8000 or key_state & 0x0001)
+                is_pressed = bool(key_state & 0x8000)          # held now (bit 0 is unreliable: any app's old press)
                 
                 if is_pressed and not was_pressed:
                     trigger_global_interrupt("Global Windows Esc Keypress")

@@ -140,11 +140,12 @@ internet returns it switches back to Gemini Live.
 | Part | Offline engine (free, on this laptop) |
 |------|----------------------------------------|
 | Brain + tools | **Ollama** with **Qwen3 8B** (GPU) — opens apps, files, settings, memory, reminders, undo … |
-| Ears | **faster-whisper** `small` — Hindi, English, Hinglish |
-| Voice | **Piper** neural voice `en_GB-alan-medium` (falls back to the Windows voice) |
+| Ears | **faster-whisper** `small` on the GPU (CUDA float16, falls back to CPU) — Hindi, English, Hinglish |
+| Voice | **Piper** neural voices: `en_GB-alan-medium` for English, `hi_IN-pratham-medium` for Hindi (Devanagari) — picked per sentence; Windows voice as fallback |
 
 Setup once: install Ollama (`winget install Ollama.Ollama`), then `ollama pull qwen3:8b`, then
-`pip install faster-whisper piper-tts pyttsx3` and put the Piper voice in `models/piper/`.
+`pip install faster-whisper piper-tts pyttsx3` and put the Piper voices in `models/piper/`.
+For Whisper on an NVIDIA GPU also `pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"` (JARVIS finds the DLLs itself).
 Web search, the web agent, news and other cloud features still need the internet; JARVIS says so plainly.
 Change the model with the `JARVIS_OFFLINE_MODEL` environment variable.
 
@@ -157,6 +158,8 @@ Change the model with the `JARVIS_OFFLINE_MODEL` environment variable.
 | `skill_forge` | "naya skill banao jo …" | JARVIS writes a new plugin, safety-checks it (no eval/exec/shell/delete), installs it live after CONFIRM |
 | `screen_time` | "aaj kitna time kis app pe?", "45 min focus timer" | Per-app screen time (local only), focus timers, a break reminder after 90 min |
 | `gesture_control` | "gesture control on" | Webcam hand gestures (MediaPipe, offline): ✋ play/pause, ✌️ next, 👍👎 volume, ✊ mute, ☝️ call JARVIS |
+
+**Esc key:** pressing Esc stops JARVIS only while he is speaking; at any other time Esc goes to your app as usual.
 
 ### 🔌 Chrome bridge (`tools/chrome_bridge.py`)
 A small command-line remote for the same Chrome window (`start`, `open`, `text`, `click`, `fill`, `inputs`, `tabs`, `shot`) for

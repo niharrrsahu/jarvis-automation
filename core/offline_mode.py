@@ -3,7 +3,8 @@ Offline mode — JARVIS keeps working with no internet (Nihar Sahu). Everything 
 
   Brain : Ollama + Qwen3 8B on the GPU (tool calling: open apps, files, settings, memory, reminders ...)
   Ears  : faster-whisper (Whisper "small", Hindi / English / Hinglish, on this PC)
-  Voice : Piper neural voice "Alan" (British), with Windows' own voice as a fallback
+  Voice : Piper neural voices: "Alan" (British English) and "Pratham" (Hindi, for Devanagari text), with Windows'
+          own voice as a fallback
 
 main.py switches to this mode by itself when the internet goes, and back to Gemini Live when it returns.
 Same tools, same safety: the HUD CONFIRM gate and the password / OTP rules still apply.
@@ -28,6 +29,8 @@ OLLAMA_URL = "http://127.0.0.1:11434"
 MODEL = os.environ.get("JARVIS_OFFLINE_MODEL", "qwen3:8b")
 WHISPER = os.environ.get("JARVIS_WHISPER_MODEL", "small")
 PIPER_VOICE = BASE / "models" / "piper" / "en_GB-alan-medium.onnx"
+PIPER_HINDI = BASE / "models" / "piper" / "hi_IN-pratham-medium.onnx"
+DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 RATE = 16000
 
 
@@ -153,17 +156,23 @@ class Voice:
     def __init__(self, output_device=None):
         self.dev = output_device
         self.piper = None
+        self.hindi = None
         self._stop = threading.Event()
         self.speaking = False
         try:
-            from piper import PiperVoice
+            try:
+                from piper_tts import PiperVoice
+            except ImportError:
+                from piper import PiperVoice
             if PIPER_VOICE.exists():
                 self.piper = PiperVoice.load(str(PIPER_VOICE))
+            if PIPER_HINDI.exists():
+                self.hindi = PiperVoice.load(str(PIPER_HINDI))
         except Exception as e:
             print(f"[Offline] Piper voice not available ({e}); using the Windows voice")
 
     def _piper_audio(self, text: str):
-        v = self.piper
+        v = self.hindi if (self.hindi is not None and DEVANAGARI.search(text)) else self.piper
         if hasattr(v, "synthesize") and not hasattr(v, "synthesize_stream_raw"):
             chunks, rate = [], 22050
             for c in v.synthesize(text):                  # piper-tts 1.3+
@@ -207,6 +216,43 @@ class Voice:
 
 
 # ── ears (Whisper) ───────────────────────────────────────────────────────────
+_DLL_DIRS_ADDED = False
+
+
+def _add_cuda_dlls():
+    """pip's nvidia-cublas-cu12 / nvidia-cudnn-cu12 ship their DLLs inside site-packages; Windows only finds them
+    once their folders are registered (and on PATH, which ctranslate2 also reads)."""
+    global _DLL_DIRS_ADDED
+    if _DLL_DIRS_ADDED or os.name != "nt":
+        return
+    _DLL_DIRS_ADDED = True
+    import site, sys
+    roots = list(site.getsitepackages()) + [site.getusersitepackages(), str(Path(sys.prefix) / "Lib" / "site-packages")]
+    for root in dict.fromkeys(roots):
+        for lib in ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc"):
+            d = Path(root) / "nvidia" / lib / "bin"
+            if d.is_dir():
+                try:
+                    os.add_dll_directory(str(d))
+                except OSError:
+                    pass
+                os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
+
+
+def load_whisper(size: str = WHISPER):
+    """faster-whisper on the GPU (float16) when CUDA works, else on the CPU (int8)."""
+    from faster_whisper import WhisperModel
+    _add_cuda_dlls()
+    try:
+        m = WhisperModel(size, device="cuda", compute_type="float16")
+        m.transcribe(np.zeros(RATE, np.float32))
+        print(f"[Whisper] '{size}' on GPU")
+        return m
+    except Exception as e:
+        print(f"[Whisper] GPU not usable ({str(e)[:80]}); '{size}' on CPU")
+        return WhisperModel(size, device="cpu", compute_type="int8")
+
+
 class Ears:
     """Listens on the mic, cuts speech by loudness, writes text into `out` (a queue)."""
 
@@ -218,14 +264,7 @@ class Ears:
         self.model = None
 
     def _load(self):
-        from faster_whisper import WhisperModel
-        try:
-            self.model = WhisperModel(WHISPER, device="cuda", compute_type="float16")
-            self.model.transcribe(np.zeros(RATE, np.float32))
-            print(f"[Offline] Whisper '{WHISPER}' on GPU")
-        except Exception:
-            self.model = WhisperModel(WHISPER, device="cpu", compute_type="int8")
-            print(f"[Offline] Whisper '{WHISPER}' on CPU")
+        self.model = load_whisper(WHISPER)
 
     def start(self):
         self._run.set()
