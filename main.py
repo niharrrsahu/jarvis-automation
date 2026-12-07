@@ -467,6 +467,13 @@ class JarvisLive:
         except Exception as _e:
             print(f"[ScreenTime] disabled: {_e}")
 
+        # Mark LVI: market watch — spoken price alerts, big-move watch, 09:05 / 15:40 briefings (memory/market_watch.json)
+        try:
+            from actions import market_watch as _mw
+            _mw.start(self.speak, getattr(self, "ui", None))
+        except Exception as _e:
+            print(f"[MarketWatch] disabled: {_e}")
+
         # Mark LV: point a finger up at the webcam (gesture control on) -> wake JARVIS, or stop him talking
         try:
             from actions import gesture_control as _gc
@@ -557,6 +564,24 @@ class JarvisLive:
         self.set_speaking(False)
         self.ui.set_state("SLEEPING")
         self.ui.write_log(f"SYS: Sleeping — {reason}. Say 'Hey Jarvis' to wake me.")
+
+    async def _run_screen_watch(self) -> None:
+        """Mark LVI: continuous screen monitoring — live frames to Gemini only when the screen changed."""
+        from actions import screen_watch as _sw
+        loop = asyncio.get_event_loop()
+        while True:
+            await asyncio.sleep(1)
+            try:
+                if not _sw.due(self._awake):
+                    continue
+                frame = await loop.run_in_executor(None, _sw.grab)
+                if frame and self.session is not None:
+                    await self.session.send_realtime_input(video=types.Blob(data=frame[0], mime_type=frame[1]))
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                print(f"[ScreenWatch] {e}")
+                await asyncio.sleep(5)
 
     async def _run_sleep_watch(self) -> None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
@@ -1880,6 +1905,7 @@ class JarvisLive:
                     tg.create_task(self._run_background_monitor())
                     tg.create_task(self._run_proactive_mode())
                     tg.create_task(self._run_sleep_watch())
+                    tg.create_task(self._run_screen_watch())
                     tg.create_task(self._run_network_health_monitor())
                     if self._dashboard:
                         tg.create_task(self._relay_phone_audio())

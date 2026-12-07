@@ -27,7 +27,7 @@ import numpy as np
 BASE = Path(__file__).resolve().parent.parent
 OLLAMA_URL = "http://127.0.0.1:11434"
 MODEL = os.environ.get("JARVIS_OFFLINE_MODEL", "qwen3:8b")
-WHISPER = os.environ.get("JARVIS_WHISPER_MODEL", "small")
+WHISPER = os.environ.get("JARVIS_WHISPER_MODEL", "auto")      # auto = large-v3-turbo on the GPU, small on the CPU
 PIPER_VOICE = BASE / "models" / "piper" / "en_GB-alan-medium.onnx"
 PIPER_HINDI = BASE / "models" / "piper" / "hi_IN-pratham-medium.onnx"
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
@@ -243,14 +243,16 @@ def load_whisper(size: str = WHISPER):
     """faster-whisper on the GPU (float16) when CUDA works, else on the CPU (int8)."""
     from faster_whisper import WhisperModel
     _add_cuda_dlls()
+    gpu_size = "large-v3-turbo" if size == "auto" else size
+    cpu_size = "small" if size == "auto" else size
     try:
-        m = WhisperModel(size, device="cuda", compute_type="float16")
+        m = WhisperModel(gpu_size, device="cuda", compute_type="float16")
         m.transcribe(np.zeros(RATE, np.float32))
-        print(f"[Whisper] '{size}' on GPU")
+        print(f"[Whisper] '{gpu_size}' on GPU")
         return m
     except Exception as e:
-        print(f"[Whisper] GPU not usable ({str(e)[:80]}); '{size}' on CPU")
-        return WhisperModel(size, device="cpu", compute_type="int8")
+        print(f"[Whisper] GPU not usable ({str(e)[:80]}); '{cpu_size}' on CPU")
+        return WhisperModel(cpu_size, device="cpu", compute_type="int8")
 
 
 class Ears:

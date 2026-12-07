@@ -81,7 +81,7 @@ def _finish(rec: _Rec, player, speak) -> None:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes(audio.tobytes())
         _step(player, tid, f"saved {mins:.1f} min of audio; writing it down…")
         from core.offline_mode import load_whisper
-        model = load_whisper("small")
+        model = load_whisper()
         segs, info = model.transcribe(audio.astype(np.float32) / 32768, vad_filter=True, beam_size=1)
         lines = [f"[{int(s.start // 60):02d}:{int(s.start % 60):02d}] {s.text.strip()}" for s in segs]
         text = "\n".join(lines)

@@ -140,7 +140,7 @@ internet returns it switches back to Gemini Live.
 | Part | Offline engine (free, on this laptop) |
 |------|----------------------------------------|
 | Brain + tools | **Ollama** with **Qwen3 8B** (GPU) — opens apps, files, settings, memory, reminders, undo … |
-| Ears | **faster-whisper** `small` on the GPU (CUDA float16, falls back to CPU) — Hindi, English, Hinglish |
+| Ears | **faster-whisper** `large-v3-turbo` on the GPU (about 0.3 s per sentence), `small` on the CPU without one — Hindi, English, Hinglish |
 | Voice | **Piper** neural voices: `en_GB-alan-medium` for English, `hi_IN-pratham-medium` for Hindi (Devanagari) — picked per sentence; Windows voice as fallback |
 
 Setup once: install Ollama (`winget install Ollama.Ollama`), then `ollama pull qwen3:8b`, then
@@ -158,6 +158,8 @@ Change the model with the `JARVIS_OFFLINE_MODEL` environment variable.
 | `skill_forge` | "naya skill banao jo …" | JARVIS writes a new plugin, safety-checks it (no eval/exec/shell/delete), installs it live after CONFIRM |
 | `screen_time` | "aaj kitna time kis app pe?", "45 min focus timer" | Per-app screen time (local only), focus timers, a break reminder after 90 min |
 | `gesture_control` | "gesture control on" | Webcam hand gestures (MediaPipe, offline): ✋ play/pause, ✌️ next, 👍👎 volume, ✊ mute, ☝️ call JARVIS |
+| `market_watch` | "Reliance 1500 ke upar jaaye to batana", "TCS aur Infosys pe nazar rakho", "market briefing do" | Spoken price alerts and big-move watch (2 %+ in a day) in the background, plus automatic 09:05 pre-open and 15:40 closing briefings on weekdays — from your Trading Desk, read-only, paper trading |
+| `screen_watch` | "screen dekhte raho", "screen watch off" | Continuous screen monitoring: live frames to Gemini only when the screen changes, so "ye error kya hai?" just works. Pauses itself on password / bank / payment / OTP / login windows; nothing saved |
 
 **Esc key:** pressing Esc stops JARVIS only while he is speaking; at any other time Esc goes to your app as usual.
 
